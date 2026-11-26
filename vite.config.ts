@@ -8,14 +8,16 @@ import { fileURLToPath, URL } from 'node:url';
  */
 const PAGES_BASE = '/chronic/';
 
-export default defineConfig(({ command }) => ({
-  base: command === 'build' ? PAGES_BASE : '/',
+export default defineConfig(({ command, isPreview }) => ({
+  base: command === 'build' || isPreview ? PAGES_BASE : '/',
   plugins: [react()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   build: {
     target: 'es2022',
+    // No data: URIs, so the strict CSP (font-src 'self') holds.
+    assetsInlineLimit: 0,
     sourcemap: false,
     chunkSizeWarningLimit: 900,
     rollupOptions: {
