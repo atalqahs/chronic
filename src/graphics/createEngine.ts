@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import { hexToNumber, palette, sceneColors } from '@/design-system/tokens';
 import { durations, eases } from '@/motion/tokens';
 import { gsap } from '@/motion/gsap';
@@ -10,11 +10,12 @@ import { createSpriteBatch } from './core/spriteBatch';
 import { createLabelLayer, type LabelRequest } from './labels/labelLayer';
 import { zoomLevelName } from './layout/timeScale';
 import { createAtmosphere } from './lighting/atmosphere';
-import { createSharedUniforms, updateLightField, type Emitter } from './lighting/lightField';
+import { createColorLights, type Emitter } from './lighting/colorLights';
+import { createSharedUniforms } from './lighting/sharedUniforms';
 import { createLinks } from './markers/links';
-import { createMarkerMeshes } from './markers/markerMeshes';
 import { createPeriodRibbons } from './markers/periodRibbons';
 import { layoutScene, type SceneLayout } from './markers/sceneLayout';
+import { createStops } from './markers/stops';
 import { createFrameMonitor } from './performance/frameMonitor';
 import { createComposer } from './postprocessing/composer';
 import { createTodayOrb } from './today/todayOrb';
@@ -24,9 +25,9 @@ import { threadPoint } from './timeline/threadPath';
 type Listeners = { [E in keyof EngineEvents]: Set<(p: EngineEvents[E]) => void> };
 
 const PICK_RADIUS = 34;
-const LABEL_DISTANCE = 140;
+const LABEL_DISTANCE = 95;
 
-/** WebGL2 implementation of TimelineEngine (ADR-002/003). Owns its loop, input and GPU resources. */
+/** WebGL2 implementation of TimelineEngine (ADR-002/003, visual direction ADR-016/017/018). */
 export function createEngine(): TimelineEngine {
   const listeners: Listeners = { select: new Set(), view: new Set(), perf: new Set(), contextLost: new Set() };
   const emit = <E extends keyof EngineEvents>(e: E, p: EngineEvents[E]) => listeners[e].forEach((fn) => fn(p));
@@ -36,7 +37,7 @@ export function createEngine(): TimelineEngine {
   let model: SceneModel | null = null;
   let layout: SceneLayout | null = null;
   let layoutKey = '';
-  let lastFocusForField = Number.NaN;
+  let lastFocusForLayout = Number.NaN;
   let disposers: (() => void)[] = [];
   let raf = 0;
   let running = false;
@@ -46,18 +47,19 @@ export function createEngine(): TimelineEngine {
   let size = { w: 1, h: 1 };
   let host: HTMLElement | null = null;
 
-  const camera = new PerspectiveCamera(52, 1, 0.1, 2400);
+  const camera = new PerspectiveCamera(29, 1, 1, 600);
   const rig = createCameraRig(camera);
   const scene = new Scene();
   const shared = createSharedUniforms(hexToNumber(sceneColors.fog));
-  const atmosphere = createAtmosphere(shared, QUALITY_PRESETS[quality].dust);
-  const thread = createThread(shared, QUALITY_PRESETS[quality].threadSides);
+  const atmosphere = createAtmosphere(scene, shared);
+  const thread = createThread(shared);
   const today = createTodayOrb(shared);
-  const meshes = createMarkerMeshes(shared);
+  const stops = createStops(scene);
   const sprites = createSpriteBatch(shared);
   const periods = createPeriodRibbons(shared);
   const links = createLinks(hexToNumber(palette.electric));
-  scene.add(...atmosphere.objects, ...thread.objects, today.group, ...meshes.objects, sprites.mesh, periods.mesh, links.lines);
+  const colorLights = createColorLights(scene, QUALITY_PRESETS[quality].pointLights);
+  scene.add(...thread.objects, today.group, sprites.mesh, periods.mesh, links.lines);
   const monitor = createFrameMonitor();
 
   let renderer: WebGLRenderer | null = null;
@@ -65,6 +67,7 @@ export function createEngine(): TimelineEngine {
   let labels: ReturnType<typeof createLabelLayer> | null = null;
   const projected = new Vector3();
   const todayPos = new Vector3();
+  const orbCenter = new Vector3();
 
   const tickLabel = (year: number, month: number, unit: string) =>
     unit === 'month' ? `${model?.monthNames[month - 1] ?? month}` : String(year);
@@ -72,9 +75,11 @@ export function createEngine(): TimelineEngine {
   function applyQuality(q: QualityLevel) {
     quality = q;
     const preset = QUALITY_PRESETS[q];
-    atmosphere.dust.setCount(preset.dust);
-    thread.setSides(preset.threadSides);
     composer?.setBloomScale(preset.bloomScale);
+    atmosphere.setShadowMap(preset.shadowMap);
+    colorLights.setMaxLights(preset.pointLights);
+    thread.setDetail(q === 'high' || q === 'ultra');
+    if (renderer) renderer.shadowMap.enabled = preset.shadowMap > 0;
     resize();
     layoutKey = '';
   }
@@ -87,10 +92,11 @@ export function createEngine(): TimelineEngine {
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     composer.setSize(w, h, dpr);
-    atmosphere.dust.setPixelRatio(dpr);
     camera.aspect = w / h;
-    camera.fov = w / h < 0.8 ? 58 : 46;
+    // Long lens in portrait (reference framing); slightly narrower on wide screens.
+    camera.fov = w / h < 0.8 ? 29 : 24;
     camera.updateProjectionMatrix();
+    atmosphere.setAspect(w / h);
   }
 
   function relayout(force = false) {
@@ -98,32 +104,32 @@ export function createEngine(): TimelineEngine {
     const map = rig.mapping();
     const key = `${map.upd.toPrecision(5)}|${map.offset.toFixed(2)}`;
     const focusS = rig.state.focusS;
-    if (!force && key === layoutKey && layout && Math.abs(focusS - lastFocusForField) < 30) return;
+    if (!force && key === layoutKey && layout && Math.abs(focusS - lastFocusForLayout) < 20) return;
     layoutKey = key;
-    lastFocusForField = focusS;
+    lastFocusForLayout = focusS;
     layout = layoutScene(model, map, { zoom: rig.state.zoom, focusS, tickLabel });
-    meshes.setEvents(layout.events);
-    meshes.setMilestones(layout.milestones);
+    const look = rig.look();
+    stops.set(layout.stops, Math.atan2(camera.position.x - look.x, camera.position.z - look.z));
     sprites.set(layout.sprites);
     periods.set(layout.periods);
     const pos = layout.positions;
-    const pairs = model.links.flatMap((l) => {
+    links.set(model.links.flatMap((l) => {
       const a = pos.get(l.fromId), b = pos.get(l.toId);
       return a && b ? [[a, b] as [Vector3, Vector3]] : [];
-    });
-    links.set(pairs);
+    }));
     thread.setTodayS(rig.sOf(model.today));
     thread.setVariant(model.variant);
     composer?.setWarm(model.variant === 'sandbox' ? 1 : 0);
   }
 
-  function updateField(time: number) {
+  function updateLights(time: number) {
     if (!model || !layout) return;
     threadPoint(rig.sOf(model.today), todayPos);
     today.group.position.copy(todayPos);
-    const todayEmitter: Emitter = { x: todayPos.x, y: todayPos.y, z: todayPos.z, radius: 6.5, color: hexToNumber(sceneColors.today), intensity: 0.85 * today.pulse(time) };
-    const fp = rig.focusPoint(projected);
-    updateLightField(shared, [todayEmitter, ...layout.emitters], fp.z, QUALITY_PRESETS[quality].emitters);
+    orbCenter.copy(todayPos).setY(todayPos.y + today.orbHeight);
+    const todayEmitter: Emitter = { x: todayPos.x, y: todayPos.y, z: todayPos.z, radius: 5, color: hexToNumber(sceneColors.today), intensity: 1.6 * today.pulse(time) };
+    colorLights.update([todayEmitter, ...layout.emitters]);
+    atmosphere.follow(rig.look(), todayPos, rig.distance());
   }
 
   function screen(p: Vector3): { x: number; y: number; visible: boolean; dist: number } {
@@ -135,19 +141,18 @@ export function createEngine(): TimelineEngine {
   function renderLabels() {
     if (!labels || !model || !layout) return;
     const requests: LabelRequest[] = [];
-    const t = screen(todayPos);
-    // The orb itself is an obstacle: no label may cover TODAY.
-    const orbPx = Math.min(140, (today.radius * 2.6 * size.h) / Math.max(1, t.dist * Math.tan((camera.fov * Math.PI) / 360) * 2));
-    const obstacles = t.visible ? [{ id: 'orb', x: t.x, y: t.y, w: orbPx * 2, h: orbPx * 2, priority: 0 }] : [];
-    if (t.visible) requests.push({ id: 'today', kind: 'today', title: model.todayLabel, sub: model.todayDateLabel, x: t.x, y: t.y - orbPx, priority: 10_000 });
-    const maxDist = LABEL_DISTANCE * (1 + rig.state.zoom * 0.1);
+    const t = screen(orbCenter);
+    const orbPx = (today.radius * size.h) / Math.max(1, t.dist * Math.tan((camera.fov * Math.PI) / 360));
+    // The orb is an obstacle: no label may cover TODAY (its own label is placed first, above it).
+    const obstacles = t.visible ? [{ id: 'orb', x: t.x, y: t.y, w: orbPx * 2.2, h: orbPx * 2.2, priority: 0 }] : [];
+    if (t.visible) requests.push({ id: 'today', kind: 'today', title: model.todayLabel, sub: model.todayDateLabel, x: t.x, y: t.y - orbPx - 4, priority: 10_000 });
+    const maxDist = LABEL_DISTANCE * (1 + rig.state.zoom * 0.05);
     for (const a of layout.anchors) {
       const sp = screen(a.pos);
-      if (!sp.visible || sp.dist > (a.kind === 'tick' ? maxDist * 0.7 : maxDist)) continue;
-      const near = 1 - sp.dist / maxDist;
+      if (!sp.visible || sp.dist > maxDist) continue;
       requests.push({
         id: a.id, kind: a.kind, title: a.title, sub: a.sub, x: sp.x, y: sp.y,
-        priority: a.priority + near * 30, selected: a.id === model.selectedId, color: `#${a.color.toString(16).padStart(6, '0')}`,
+        priority: a.priority + (1 - sp.dist / maxDist) * 30, selected: a.id === model.selectedId, color: `#${a.color.toString(16).padStart(6, '0')}`,
       });
     }
     labels.render(requests, size, size.w < 600 ? 12 : 24, obstacles);
@@ -155,29 +160,22 @@ export function createEngine(): TimelineEngine {
 
   function pick(x: number, y: number) {
     if (!layout || !model) return;
+    const t = screen(orbCenter);
+    if (Math.hypot(t.x - x, t.y - y) < PICK_RADIUS * 1.4) { engine.goToday(); return; }
     const labelHit = labels?.hitTest(x, y) ?? null;
-    let best: { id: string; d: number } | null = labelHit ? { id: labelHit, d: 0 } : null;
+    let best: { id: string; d: number } | null = labelHit && labelHit !== 'today' ? { id: labelHit, d: 0 } : null;
     if (!best) {
       for (const a of layout.anchors) {
         if (a.kind === 'tick') continue;
         const sp = screen(a.pos);
         if (!sp.visible) continue;
         const d = Math.hypot(sp.x - x, sp.y - y);
-        if (d < PICK_RADIUS && (!best || d < best.d)) best = { id: a.id, d };
+        if (d < PICK_RADIUS * 1.6 && (!best || d < best.d)) best = { id: a.id, d };
       }
     }
-    if (!best) {
-      const t = screen(todayPos);
-      if (Math.hypot(t.x - x, t.y - y) < PICK_RADIUS * 1.4) { engine.goToday(); return; }
-      emit('select', { id: null });
-      return;
-    }
+    if (!best) { emit('select', { id: null }); return; }
     const anchor = layout.anchors.find((a) => a.id === best.id);
-    if (best.id === 'today') { engine.goToday(); return; }
-    if (anchor?.kind === 'cluster') {
-      rig.flyTo(anchor.day, Math.max(0, rig.state.zoom - 1.1));
-      return;
-    }
+    if (anchor?.kind === 'cluster') { rig.flyTo(anchor.day, Math.max(0, rig.state.zoom - 1.1)); return; }
     if (anchor?.kind === 'tick') return;
     emit('select', { id: best.id });
   }
@@ -194,8 +192,9 @@ export function createEngine(): TimelineEngine {
     if (rebased) layoutKey = '';
     relayout();
     thread.update(rig.state.focusS, rebased !== 0);
-    atmosphere.follow(camera.position);
-    updateField(t);
+    updateLights(t);
+    stops.faceCamera(camera.position, rig.look());
+    today.update(t, options.reducedMotion);
     renderLabels();
     renderer.info.reset();
     composer.render(t);
@@ -232,12 +231,13 @@ export function createEngine(): TimelineEngine {
       renderer.outputColorSpace = SRGBColorSpace;
       renderer.toneMapping = ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.0;
-      renderer.setClearColor(hexToNumber(sceneColors.fog));
+      renderer.shadowMap.type = PCFShadowMap;
+      renderer.setClearColor(hexToNumber(sceneColors.backdropEdge));
       renderer.info.autoReset = false;
+      atmosphere.attach(renderer);
       composer = createComposer(renderer, scene, camera, QUALITY_PRESETS[quality].msaa);
-      composer.setBloomScale(QUALITY_PRESETS[quality].bloomScale);
       labels = createLabelLayer(el);
-      resize();
+      applyQuality(quality);
       const ro = new ResizeObserver(resize);
       ro.observe(el);
       const lost = (e: Event) => { e.preventDefault(); emit('contextLost', { lost: true }); };
@@ -272,9 +272,8 @@ export function createEngine(): TimelineEngine {
       options = { ...options, ...next };
       rig.setReducedMotion(options.reducedMotion);
       rig.setAmbient(options.ambientMotion && !options.reducedMotion);
-      today.setMotion(options.reducedMotion);
-      atmosphere.dust.setMotion(options.reducedMotion || !options.ambientMotion ? 0 : 1);
-      composer?.setGrain(options.reducedMotion ? 0 : 0.025);
+      today.setReducedMotion(options.reducedMotion);
+      composer?.setGrain(options.reducedMotion ? 0 : 0.012);
       if (next.quality && next.quality !== 'auto' && next.quality !== quality) applyQuality(next.quality);
       if (next.quality === 'auto') applyQuality(initialQuality());
       if (next.dimmed !== undefined && composer) {
@@ -298,29 +297,39 @@ export function createEngine(): TimelineEngine {
         const c = composer;
         const exposure = { v: c.getExposure() };
         const reduced = options.reducedMotion;
+        const crane = { k: 1 };
         const tl = gsap.timeline({ onComplete: resolve });
         if (!reduced) rig.zoomBy(direction === 'enter' ? -0.9 : 0.9);
         tl.to(exposure, { v: 0, duration: reduced ? 0.15 : durations.transitionOut, ease: eases.dive, onUpdate: () => c.setExposure(exposure.v) });
         tl.add(() => {
           midpoint();
-          if (!reduced && model) rig.setFocus(model.today, direction === 'enter' ? 3 : 2.9);
-          if (!reduced) rig.setZoom(2);
+          if (reduced || !model) return;
+          rig.setFocus(model.today, 2);
+          crane.k = 0;
+          rig.setIntro(0);
         });
         tl.to(exposure, { v: 1, duration: reduced ? 0.2 : durations.transitionIn, ease: eases.emerge, onUpdate: () => c.setExposure(exposure.v) });
+        if (!reduced) tl.to(crane, { k: 1, duration: 1.6, ease: 'power3.inOut', onUpdate: () => rig.setIntro(crane.k) }, '<');
       });
     },
 
+    /**
+     * Opening (MOTION_SYSTEM §3): exposure rises → camera cranes down onto TODAY →
+     * the three radar rings begin. One orchestrated moment; skipped under reduced motion.
+     */
     playIntro() {
       if (!composer || !model) return;
       const c = composer;
-      if (options.reducedMotion) { c.setExposure(1); return; }
-      c.setExposure(0);
-      rig.setFocus(model.today, 3.3);
-      rig.setZoom(2);
-      const p = { e: 0, burst: 0 };
+      if (options.reducedMotion) { c.setExposure(1); rig.setIntro(1); today.setIntro(1); return; }
+      const p = { e: 0.15, k: 0, rings: 0 };
+      c.setExposure(p.e);
+      rig.setFocus(model.today, 2);
+      rig.setIntro(0);
+      today.setIntro(0);
       gsap.timeline()
-        .to(p, { e: 1, duration: 1.6, ease: 'power2.out', onUpdate: () => c.setExposure(p.e) }, 0)
-        .to(p, { burst: 1, duration: 2.2, ease: 'power2.out', onUpdate: () => today.setBurst(p.burst < 1 ? p.burst : 0) }, 0.15);
+        .to(p, { e: 1, duration: 1.4, ease: 'power3.out', onUpdate: () => c.setExposure(p.e) }, 0)
+        .to(p, { k: 1, duration: 3.2, ease: 'power3.inOut', onUpdate: () => rig.setIntro(p.k) }, 0)
+        .to(p, { rings: 1, duration: 1.4, ease: 'power2.out', onUpdate: () => today.setIntro(p.rings) }, 0.4);
     },
 
     getView() {
@@ -340,7 +349,7 @@ export function createEngine(): TimelineEngine {
       disposers = [];
       rig.dispose();
       labels?.dispose();
-      atmosphere.dispose(); thread.dispose(); today.dispose(); meshes.dispose(); sprites.dispose(); periods.dispose(); links.dispose();
+      atmosphere.dispose(); thread.dispose(); today.dispose(); stops.dispose(); sprites.dispose(); periods.dispose(); links.dispose(); colorLights.dispose();
       composer?.dispose();
       renderer?.dispose();
       renderer?.domElement.remove();

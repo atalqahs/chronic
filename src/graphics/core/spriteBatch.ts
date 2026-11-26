@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial,
 } from 'three';
-import type { SharedUniforms } from '../lighting/lightField';
+import type { SharedUniforms } from '../lighting/sharedUniforms';
 import { BILLBOARD_VERTEX, SPRITE_FRAGMENT } from '../shaders/common';
 
 export interface SpriteData {
@@ -20,7 +20,7 @@ export function createSpriteBatch(shared: SharedUniforms, initialCapacity = 256,
   const material = new ShaderMaterial({
     vertexShader: BILLBOARD_VERTEX,
     fragmentShader: SPRITE_FRAGMENT,
-    uniforms: { uTime: shared.uTime, uFogColor: shared.uFogColor, uFogDensity: shared.uFogDensity },
+    uniforms: { uTime: shared.uTime, uFogColor: shared.uFogColor, uFogNear: shared.uFogNear, uFogFar: shared.uFogFar },
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,

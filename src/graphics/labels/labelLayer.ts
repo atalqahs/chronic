@@ -14,7 +14,7 @@ export interface LabelRequest {
 }
 
 const CHAR_W = { today: 8, marker: 7.2, cluster: 7, tick: 6.4 } as const;
-const HEIGHT = { today: 40, marker: 36, cluster: 22, tick: 16 } as const;
+const HEIGHT = { today: 50, marker: 38, cluster: 24, tick: 18 } as const;
 
 /**
  * DOM label overlay (ADR-006): crisp Arabic text with correct shaping, positioned with

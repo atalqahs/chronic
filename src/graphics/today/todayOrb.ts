@@ -1,113 +1,97 @@
-import { AdditiveBlending, Color, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry } from 'three';
-import { glow, hexToNumber, sceneColors } from '@/design-system/tokens';
-import type { SharedUniforms } from '../lighting/lightField';
+import { AdditiveBlending, BackSide, Color, DoubleSide, Group, Mesh, MeshPhysicalMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry } from 'three';
+import { hexToNumber, sceneColors } from '@/design-system/tokens';
+import type { SharedUniforms } from '../lighting/sharedUniforms';
+import { FOG_UNIFORMS } from '../shaders/common';
+import { RIBBON_TOP, RIBBON_Y } from '../timeline/threadPath';
 
-const ORB_RADIUS = 0.62;
-const RADAR_MAX = 26;
+export const ORB_RADIUS = 0.95;
+const RADAR_MAX = 10;
 
 /**
- * TODAY: a real 3D sphere (fresnel rim + inner glow + calm pulse), a soft halo, and
- * continuous radar rings expanding on the thread's plane. The rings are exclusive to TODAY.
+ * TODAY (ADR-016/018): a real glossy sphere (clearcoat, environment reflections) whose inner light
+ * core shows through a slightly translucent shell; a soft fresnel rim; a calm ±2.5% breath; and
+ * exactly THREE hairline radar rings emitted from its centre, expanding and fading outward.
  */
 export function createTodayOrb(shared: SharedUniforms) {
   const group = new Group();
-  const core = new Color(hexToNumber(sceneColors.today));
-  const rim = new Color(hexToNumber(sceneColors.todayRim));
-  const uniforms = { uTime: shared.uTime, uCore: { value: core }, uRim: { value: rim }, uIntensity: { value: glow.today }, uMotion: { value: 1 }, uBurst: { value: 0 } };
+  const orb = new Group();
+  orb.position.y = RIBBON_TOP - 0.04 + ORB_RADIUS * 0.92 - RIBBON_Y;
+  group.add(orb);
+  const electric = new Color(hexToNumber(sceneColors.today));
+  const cyan = new Color(hexToNumber(sceneColors.todayRim));
 
-  const sphereGeo = new SphereGeometry(ORB_RADIUS, 64, 48);
-  const sphereMat = new ShaderMaterial({
-    uniforms,
-    vertexShader: /* glsl */ `
-      varying vec3 vNormal; varying vec3 vWorld; varying vec3 vLocal;
-      void main() { vLocal = position; vNormal = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTime; uniform vec3 uCore; uniform vec3 uRim; uniform float uIntensity; uniform float uMotion;
-      varying vec3 vNormal; varying vec3 vWorld; varying vec3 vLocal;
-      void main() {
-        vec3 N = normalize(vNormal); vec3 V = normalize(cameraPosition - vWorld);
-        float ndv = max(dot(N, V), 0.0);
-        float fres = pow(1.0 - ndv, 2.4);
-        float inner = pow(ndv, 2.2);
-        float pulse = 0.88 + 0.12 * sin(uTime * 2.1 * uMotion);
-        float t = uTime * 0.35 * uMotion;
-        float swirl = 0.5 + 0.5 * sin(vLocal.y * 11.0 + t * 2.0 + sin(vLocal.x * 7.0 - t) * 1.6);
-        vec3 body = mix(uCore * 0.18, uCore * uIntensity * pulse, pow(ndv, 3.5));
-        vec3 col = body + uCore * swirl * inner * 0.45 + uRim * fres * 2.2;
-        gl_FragColor = vec4(col, 1.0);
-      }`,
-  });
-  const sphere = new Mesh(sphereGeo, sphereMat);
-  group.add(sphere);
+  const shellGeometry = new SphereGeometry(ORB_RADIUS, 64, 48);
+  const shell = new Mesh(shellGeometry, new MeshPhysicalMaterial({
+    color: hexToNumber(sceneColors.todayBody), metalness: 0.05, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.03,
+    emissive: electric, emissiveIntensity: 0.3, transparent: true, opacity: 0.8, envMapIntensity: 1.9, depthWrite: false,
+  }));
+  shell.castShadow = true;
+  shell.renderOrder = 22;
 
-  const haloGeo = new PlaneGeometry(1, 1);
-  const haloMat = new ShaderMaterial({
-    uniforms: { ...uniforms, uHalo: { value: glow.todayHalo } },
+  const motion = { value: 1 };
+  const coreGeometry = new SphereGeometry(ORB_RADIUS * 0.58, 48, 32);
+  const core = new Mesh(coreGeometry, new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending,
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() { vUv = position.xy * 2.0; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * 4.2; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTime; uniform vec3 uCore; uniform float uHalo; uniform float uMotion; uniform float uBurst; varying vec2 vUv;
-      void main() {
-        float r = length(vUv); if (r > 1.0) discard;
-        float pulse = 0.9 + 0.1 * sin(uTime * 2.1 * uMotion);
-        float a = exp(-r * r * 12.0) * uHalo * pulse + exp(-r * r * 3.5) * 0.08 + uBurst * exp(-r * r * 3.0);
-        gl_FragColor = vec4(uCore * a, 1.0);
-      }`,
-  });
-  const halo = new Mesh(haloGeo, haloMat);
-  halo.renderOrder = 20;
-  group.add(halo);
+    uniforms: { uC: { value: cyan }, uTime: shared.uTime, uMotion: motion },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix*mv; }',
+    fragmentShader: /* glsl */ `uniform vec3 uC; uniform float uTime, uMotion; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      void main(){ float f = pow(max(dot(vN, vV), 0.0), 2.5); float t = uTime * uMotion;
+        float sw = 0.75 + 0.25 * sin(vP.y * 9.0 + t * 0.9 + sin(vP.x * 6.0 - t * 0.5) * 1.4);
+        gl_FragColor = vec4(uC * f * sw * 1.5, 1.0); }`,
+  }));
+  core.renderOrder = 21;
 
-  const uSpeed = { value: 1 };
-  const radarGeo = new PlaneGeometry(RADAR_MAX * 2, RADAR_MAX * 2);
-  radarGeo.rotateX(-Math.PI / 2);
-  const radarMat = new ShaderMaterial({
-    uniforms: { ...uniforms, uFogColor: shared.uFogColor, uFogDensity: shared.uFogDensity, uMax: { value: RADAR_MAX }, uSpeed },
+  const rimGeometry = new SphereGeometry(ORB_RADIUS * 1.06, 48, 32);
+  const rim = new Mesh(rimGeometry, new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: BackSide, uniforms: { uC: { value: electric } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+    fragmentShader: 'uniform vec3 uC; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(uC * f * 0.9, 1.0); }',
+  }));
+  rim.renderOrder = 23;
+  orb.add(core, shell, rim);
+
+  const speed = { value: 1 };
+  const intro = { value: 1 };
+  const radarGeometry = new PlaneGeometry(RADAR_MAX * 2, RADAR_MAX * 2);
+  radarGeometry.rotateX(-Math.PI / 2);
+  const radar = new Mesh(radarGeometry, new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-    vertexShader: /* glsl */ `
-      varying vec2 vP; varying float vDist;
-      void main() { vP = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vDist = length(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTime; uniform vec3 uCore; uniform vec3 uRim; uniform float uMax; uniform float uSpeed; uniform float uBurst;
-      uniform float uFogDensity;
-      varying vec2 vP; varying float vDist;
-      void main() {
-        float r = length(vP);
-        if (r > uMax) discard;
-        float acc = 0.0;
-        for (int k = 0; k < 4; k++) {
-          float t = fract(uTime * 0.16 * uSpeed + float(k) * 0.25);
-          float e = 1.0 - pow(1.0 - t, 2.2);
-          float R = mix(0.9, uMax, e);
-          float width = mix(0.05, 0.42, e);
-          float ring = exp(-pow((r - R) / width, 2.0));
-          acc += ring * pow(1.0 - t, 1.8) * (0.55 + 0.45 * smoothstep(0.0, 0.08, t));
+    uniforms: { ...shared, uC: { value: new Color(hexToNumber(sceneColors.radar)) }, uMax: { value: RADAR_MAX }, uSpeed: speed, uIntro: intro },
+    vertexShader: 'varying vec2 vP; varying float vDist; void main(){ vP = position.xz; vec4 w = modelMatrix*vec4(position,1.0); vDist = length(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }',
+    fragmentShader: /* glsl */ `${FOG_UNIFORMS}
+      uniform vec3 uC; uniform float uMax, uSpeed, uIntro; varying vec2 vP; varying float vDist;
+      void main(){
+        float r = length(vP); float a = 0.0;
+        for (int k = 0; k < 3; k++) {
+          float p = fract(uTime * 0.16 * uSpeed + float(k) / 3.0);
+          float R = mix(${(ORB_RADIUS * 1.05).toFixed(3)}, uMax * 0.92, 1.0 - pow(1.0 - p, 1.6));
+          float ring = exp(-pow((r - R) / 0.02, 2.0));
+          a += ring * pow(1.0 - p, 1.5) * min(1.0, p * 12.0);
         }
-        acc += uBurst * exp(-pow((r - uBurst * uMax) / 1.2, 2.0)) * (1.0 - uBurst);
-        float x = uFogDensity * vDist;
-        vec3 col = mix(uCore, uRim, 0.35) * acc * 0.9 * exp(-x * x);
-        gl_FragColor = vec4(col, 1.0);
+        a *= uIntro;
+        a += exp(-r * r * 0.18) * 0.05;
+        gl_FragColor = vec4(uC * a * (1.0 - smoothstep(uMax * 0.85, uMax, r)) * (1.0 - fogAmount(vDist)), 1.0);
       }`,
-  });
-  const radar = new Mesh(radarGeo, radarMat);
-  radar.renderOrder = 4;
+  }));
+  radar.position.y = -0.14;
+  radar.renderOrder = 3;
   group.add(radar);
 
   return {
     group,
+    /** World height of the orb centre above the group origin (for labels / picking). */
+    orbHeight: orb.position.y,
     radius: ORB_RADIUS,
-    setMotion(reduced: boolean) {
-      uniforms.uMotion.value = reduced ? 0.25 : 1;
-      uSpeed.value = reduced ? 0.35 : 1;
+    setReducedMotion(reduced: boolean) { motion.value = reduced ? 0.25 : 1; speed.value = reduced ? 0.4 : 1; },
+    setIntro(v: number) { intro.value = v; },
+    update(time: number, reduced: boolean) {
+      orb.scale.setScalar(reduced ? 1 : 1 + Math.sin(time * 1.7) * 0.025);
     },
-    /** 0..1 progress of the intro shockwave (0 = none). */
-    setBurst(v: number) { uniforms.uBurst.value = v; },
-    /** Pulse phase used to modulate the TODAY emitter in the light field. */
-    pulse(time: number) { return 0.85 + 0.25 * Math.max(0, Math.sin(time * 2.1)); },
+    /** Pulse factor for TODAY's coloured light. */
+    pulse(time: number) { return 1 + Math.sin(time * 1.7) * 0.18; },
     dispose() {
-      sphereGeo.dispose(); sphereMat.dispose(); haloGeo.dispose(); haloMat.dispose(); radarGeo.dispose(); radarMat.dispose();
+      shellGeometry.dispose(); coreGeometry.dispose(); rimGeometry.dispose(); radarGeometry.dispose();
+      for (const m of [shell, core, rim, radar]) (m.material as { dispose(): void }).dispose();
     },
   };
 }

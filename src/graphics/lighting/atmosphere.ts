@@ -1,151 +1,144 @@
 import {
-  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, Mesh, PlaneGeometry, Points, ShaderMaterial,
-  SphereGeometry, type Vector3,
+  CanvasTexture, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PlaneGeometry, PMREMGenerator,
+  RepeatWrapping, ShaderMaterial, ShadowMaterial, SpotLight, Vector3, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { hexToNumber, sceneColors } from '@/design-system/tokens';
-import { FIELD_LIGHT, FIELD_UNIFORMS } from '../shaders/common';
-import type { SharedUniforms } from './lightField';
+import { FOG_UNIFORMS } from '../shaders/common';
+import type { SharedUniforms } from './sharedUniforms';
 
-const FLOOR_Y = -4.2;
+/**
+ * World of the A+ direction (ADR-016/017): charcoal backdrop with a soft haze, a glossy brushed
+ * floor that catches colour and shadows, IBL reflections, a key light with a tight shadow frustum
+ * that follows the focus, and a faint lamp pool over TODAY. No stars, no particles.
+ */
+export function createAtmosphere(scene: Scene, shared: SharedUniforms) {
+  scene.fog = new Fog(hexToNumber(sceneColors.fog), 40, 90);
 
-/** Deep gradient sky with a faint, sparse star dust. Follows the camera (never reached). */
-function createSky() {
-  const geometry = new SphereGeometry(1400, 32, 16);
-  const material = new ShaderMaterial({
-    side: BackSide,
-    depthWrite: false,
-    uniforms: { uTop: { value: new Color(hexToNumber(sceneColors.skyTop)) }, uHorizon: { value: new Color(hexToNumber(sceneColors.skyHorizon)) } },
-    vertexShader: /* glsl */ `
-      varying vec3 vDir;
-      void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uTop; uniform vec3 uHorizon; varying vec3 vDir;
-      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      void main() {
-        float h = clamp(vDir.y * 2.2, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uTop, pow(h, 0.7));
-        vec3 cell = floor(vDir * 420.0);
-        float star = step(0.9965, hash(cell)) * smoothstep(0.0, 0.25, vDir.y);
-        col += vec3(0.55, 0.65, 0.75) * star * 0.35;
-        gl_FragColor = vec4(col, 1.0);
-      }`,
-  });
-  const mesh = new Mesh(geometry, material);
-  mesh.renderOrder = -10;
-  return { mesh, follow: (p: Vector3) => mesh.position.copy(p), dispose: () => { geometry.dispose(); material.dispose(); } };
-}
+  const backdrop = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+    depthWrite: false, depthTest: false,
+    uniforms: {
+      uC: { value: new Color(hexToNumber(sceneColors.backdropCenter)) },
+      uE: { value: new Color(hexToNumber(sceneColors.backdropEdge)) },
+      uH: { value: new Color(hexToNumber(sceneColors.haze)) },
+      uAspect: { value: 0.5 },
+    },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
+    fragmentShader: /* glsl */ `uniform vec3 uC, uE, uH; uniform float uAspect; varying vec2 vUv;
+      void main(){ float d = length((vUv - vec2(0.5, 0.62)) * vec2(1.3 * min(1.0, uAspect * 2.0), 1.0));
+        vec3 c = mix(uC, uE, smoothstep(0.05, 0.85, d));
+        float hz = exp(-pow(length((vUv - vec2(0.82, 0.86)) * vec2(1.6, 1.0)) / 0.32, 2.0));
+        gl_FragColor = vec4(c + uH * hz * 0.75, 1.0); }`,
+  }));
+  backdrop.frustumCulled = false;
+  backdrop.renderOrder = -100;
 
-/** Dark reflective-feeling floor that receives the colored Light Field as soft pools of light. */
-function createFloor(shared: SharedUniforms) {
-  const geometry = new PlaneGeometry(1800, 1800, 1, 1);
-  geometry.rotateX(-Math.PI / 2);
-  const material = new ShaderMaterial({
-    depthWrite: false,
+  // Floor: a dedicated lightweight shader (no per-light loop over every pixel — ADR-017 perf note):
+  // charcoal base, brushed streak detail, an analytic lamp pool around TODAY, fog. Real shadows are
+  // added by a cheap shadow-only catcher on top. Coloured light pools come from colorLights.
+  const streaks = brushedTexture();
+  const lampAt = { value: new Vector3() };
+  const floorMaterial = new ShaderMaterial({
     uniforms: {
       ...shared,
-      uBase: { value: new Color(hexToNumber(sceneColors.fog)).multiplyScalar(0.55) },
-      uDot: { value: new Color(hexToNumber(sceneColors.floorDots)) },
-      uDots: { value: 1 },
+      uBase: { value: new Color(hexToNumber(sceneColors.floor)) },
+      uLamp: { value: new Color(hexToNumber(sceneColors.lamp)) },
+      uLampAt: lampAt,
+      uStreaks: { value: streaks },
     },
-    vertexShader: /* glsl */ `
-      varying vec3 vWorld;
-      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `
-      ${FIELD_UNIFORMS}
-      uniform vec3 uBase; uniform vec3 uDot; uniform float uDots;
-      varying vec3 vWorld;
-      ${FIELD_LIGHT}
-      void main() {
-        vec3 light = fieldLight(vWorld + vec3(0.0, 3.4, 0.0));
-        vec2 g = fract(vWorld.xz / 2.4) - 0.5;
-        float dotMask = smoothstep(0.055, 0.0, length(g)) * uDots;
-        float dist = length(cameraPosition - vWorld);
-        float near = 1.0 - smoothstep(30.0, 160.0, dist);
-        vec3 col = uBase + light * 0.2 + dotMask * near * (uDot * 0.06 + light * 0.3);
-        col = mix(col, uFogColor, fogAmount(dist));
-        gl_FragColor = vec4(col, 1.0);
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: /* glsl */ `${FOG_UNIFORMS}
+      uniform vec3 uBase, uLamp, uLampAt; uniform sampler2D uStreaks; varying vec3 vW;
+      void main(){
+        float streak = texture2D(uStreaks, vW.xz / 7.0).r;
+        float d = length(vW.xz - uLampAt.xz);
+        float pool = exp(-pow(d / 7.5, 2.0));
+        vec3 c = uBase * (0.75 + 0.5 * streak) + uLamp * pool * (0.06 + 0.05 * streak);
+        gl_FragColor = vec4(mix(c, uFogColor, fogAmount(length(cameraPosition - vW))), 1.0);
       }`,
   });
-  const mesh = new Mesh(geometry, material);
-  mesh.position.y = FLOOR_Y;
-  mesh.renderOrder = -5;
+  const floorGeometry = new PlaneGeometry(400, 400);
+  floorGeometry.rotateX(-Math.PI / 2);
+  const floor = new Mesh(floorGeometry, floorMaterial);
+  floor.renderOrder = -10;
+  const shadowMaterial = new ShadowMaterial({ opacity: 0.55 });
+  const shadowCatcher = new Mesh(floorGeometry, shadowMaterial);
+  shadowCatcher.position.y = 0.004;
+  shadowCatcher.receiveShadow = true;
+  shadowCatcher.renderOrder = -9;
+
+  const key = new DirectionalLight(hexToNumber(sceneColors.keyLight), 1.9);
+  key.castShadow = true;
+  Object.assign(key.shadow.camera, { left: -24, right: 24, top: 30, bottom: -30, near: 1, far: 80 });
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.03;
+  key.shadow.radius = 4;
+  const hemi = new HemisphereLight(hexToNumber(sceneColors.hemiSky), hexToNumber(sceneColors.hemiGround), 0.35);
+  const lamp = new SpotLight(hexToNumber(sceneColors.lamp), 320, 70, 0.36, 0.95, 1.7);
+  lamp.castShadow = false;
+
+  scene.add(backdrop, floor, shadowCatcher, key, key.target, hemi, lamp, lamp.target);
+  let envTexture: Texture | null = null;
+
   return {
-    mesh,
-    follow: (p: Vector3) => mesh.position.set(Math.round(p.x / 2.4) * 2.4, FLOOR_Y, Math.round(p.z / 2.4) * 2.4),
-    dispose: () => { geometry.dispose(); material.dispose(); },
+    /** IBL needs the renderer: prefiltered RoomEnvironment for reflections on obsidian and glass. */
+    attach(renderer: WebGLRenderer) {
+      const pmrem = new PMREMGenerator(renderer);
+      const room = new RoomEnvironment();
+      envTexture = pmrem.fromScene(room, 0.04).texture;
+      scene.environment = envTexture;
+      scene.environmentIntensity = 0.26;
+      pmrem.dispose();
+      room.traverse((o) => (o as Mesh).geometry?.dispose());
+    },
+    setShadowMap(size: number) {
+      key.castShadow = size > 0;
+      if (size > 0) {
+        key.shadow.mapSize.set(size, size);
+        key.shadow.map?.dispose();
+        key.shadow.map = null;
+      }
+    },
+    setAspect(aspect: number) { (backdrop.material as ShaderMaterial).uniforms['uAspect'] = { value: aspect }; },
+    /** Keeps the shadow frustum tight around what the camera sees; lamp hangs above TODAY; fog follows framing. */
+    follow(look: Vector3, today: Vector3, cameraDistance: number) {
+      key.position.set(look.x - 9, 18, look.z + 14);
+      key.target.position.copy(look);
+      lamp.position.set(today.x + 3, 26, today.z + 5);
+      lamp.target.position.set(today.x, 0, today.z);
+      lampAt.value.copy(today);
+      const fog = scene.fog as Fog;
+      fog.near = cameraDistance * 0.85;
+      fog.far = cameraDistance * 1.8;
+      shared.uFogNear.value = fog.near;
+      shared.uFogFar.value = fog.far;
+    },
+    dispose() {
+      backdrop.geometry.dispose(); (backdrop.material as ShaderMaterial).dispose();
+      floorGeometry.dispose(); floorMaterial.dispose(); shadowMaterial.dispose(); streaks?.dispose();
+      key.dispose(); lamp.dispose(); hemi.dispose(); envTexture?.dispose();
+      scene.remove(backdrop, floor, shadowCatcher, key, key.target, hemi, lamp, lamp.target);
+    },
   };
 }
 
-/** Floating dust that wraps around the camera and is tinted by the Light Field. */
-function createDust(shared: SharedUniforms, count: number) {
-  const geometry = new BufferGeometry();
-  const uCam = { value: null as Vector3 | null };
-  const uMotion = { value: 1 };
-  const uPixelRatio = { value: 1 };
-  const material = new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    uniforms: { ...shared, uCam, uMotion, uPixelRatio },
-    vertexShader: /* glsl */ `
-      ${FIELD_UNIFORMS}
-      uniform vec3 uCam; uniform float uMotion; uniform float uPixelRatio;
-      attribute float aSeed;
-      varying vec3 vCol; varying float vA;
-      ${FIELD_LIGHT}
-      void main() {
-        vec3 box = vec3(140.0, 22.0, 180.0);
-        vec3 drift = vec3(sin(uTime * 0.05 + aSeed * 6.0), cos(uTime * 0.04 + aSeed * 3.0) * 0.6, 0.0) * 1.5 * uMotion;
-        vec3 p = mod(position + drift - uCam + box * 0.5, box) - box * 0.5 + uCam;
-        p.y = clamp(p.y, -3.8, 18.0);
-        vec4 mv = viewMatrix * vec4(p, 1.0);
-        float dist = -mv.z;
-        gl_PointSize = clamp((1.2 + aSeed * 1.6) * uPixelRatio * 40.0 / dist, 0.0, 6.0 * uPixelRatio);
-        gl_Position = projectionMatrix * mv;
-        vCol = vec3(0.5, 0.6, 0.7) * 0.18 + fieldLight(p) * 0.9;
-        vA = (1.0 - fogAmount(dist)) * smoothstep(1.0, 6.0, dist);
-      }`,
-    fragmentShader: /* glsl */ `
-      varying vec3 vCol; varying float vA;
-      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vCol * vA * exp(-r * r * 4.0), 1.0); }`,
-  });
-  const points = new Points(geometry, material);
-  points.frustumCulled = false;
-  const setCount = (n: number) => {
-    const pos = new Float32Array(n * 3);
-    const seed = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 140;
-      pos[i * 3 + 1] = Math.random() * 22 - 4;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 180;
-      seed[i] = Math.random();
-    }
-    geometry.setAttribute('position', new BufferAttribute(pos, 3));
-    geometry.setAttribute('aSeed', new BufferAttribute(seed, 1));
-  };
-  setCount(count);
-  return {
-    points,
-    setCount,
-    setMotion: (m: number) => { uMotion.value = m; },
-    setPixelRatio: (r: number) => { uPixelRatio.value = r; },
-    follow: (p: Vector3) => { uCam.value = p; },
-    dispose: () => { geometry.dispose(); material.dispose(); },
-  };
-}
-
-export function createAtmosphere(shared: SharedUniforms, dustCount: number) {
-  const sky = createSky();
-  const floor = createFloor(shared);
-  const dust = createDust(shared, dustCount);
-  return {
-    objects: [sky.mesh, floor.mesh, dust.points],
-    dust,
-    follow(camera: Vector3) {
-      sky.follow(camera);
-      floor.follow(camera);
-      dust.follow(camera);
-    },
-    dispose() { sky.dispose(); floor.dispose(); dust.dispose(); },
-  };
+/** Seeded brushed-metal streak detail (procedural, no asset). DOM-guarded for headless use. */
+function brushedTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 512;
+  const g = cv.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = '#7a7a7a';
+  g.fillRect(0, 0, 512, 512);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2600; i++) {
+    const v = Math.round(90 + rnd() * 90);
+    g.fillStyle = `rgba(${v},${v},${v},0.35)`;
+    g.fillRect(0, rnd() * 512, 512, 1 + rnd() * 1.5);
+  }
+  const t = new CanvasTexture(cv);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
 }

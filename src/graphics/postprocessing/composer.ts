@@ -13,7 +13,7 @@ const GradeShader = {
     uExposure: { value: 1 },
     uDim: { value: 0 },
     uTime: { value: 0 },
-    uGrain: { value: 0.025 },
+    uGrain: { value: 0.012 },
     uAspect: { value: 1 },
     uWarm: { value: 0 },
   },
@@ -28,7 +28,7 @@ const GradeShader = {
       c = mix(c, c * vec3(0.92, 1.0, 1.08), smoothstep(0.0, 0.25, 0.25 - l) * 0.6);
       c = mix(c, c * vec3(1.06, 1.0, 0.95), smoothstep(0.4, 1.4, l) * 0.35);
       c = mix(c, c * vec3(1.1, 1.0, 0.78), uWarm * 0.35);
-      vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
+      vec2 q = (vUv - vec2(0.5, 0.55)) * vec2(uAspect, 1.0);
       c *= mix(1.0, smoothstep(1.05, 0.2, length(q)), 0.55);
       c += (hash(vUv * 1000.0 + uTime) - 0.5) * uGrain;
       gl_FragColor = vec4(max(c, 0.0), 1.0);

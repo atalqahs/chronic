@@ -3,18 +3,19 @@ import type { QualityLevel } from '../contract';
 export interface QualityPreset {
   readonly maxDpr: number;
   readonly bloomScale: number;
-  readonly emitters: number;
-  readonly dust: number;
-  readonly threadSides: number;
   readonly bloom: boolean;
   readonly msaa: number;
+  /** Shadow map size (0 = shadows off). */
+  readonly shadowMap: number;
+  /** Fixed number of coloured point lights (never changes at runtime: avoids shader recompiles). */
+  readonly pointLights: number;
 }
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
-  low: { msaa: 0, maxDpr: 1, bloomScale: 0.25, emitters: 8, dust: 500, threadSides: 6, bloom: true },
-  medium: { msaa: 2, maxDpr: 1.5, bloomScale: 0.5, emitters: 16, dust: 1200, threadSides: 8, bloom: true },
-  high: { msaa: 4, maxDpr: 2, bloomScale: 0.5, emitters: 24, dust: 2000, threadSides: 10, bloom: true },
-  ultra: { msaa: 4, maxDpr: 2.5, bloomScale: 1, emitters: 32, dust: 3000, threadSides: 12, bloom: true },
+  low: { msaa: 0, maxDpr: 1, bloomScale: 0.25, bloom: true, shadowMap: 0, pointLights: 2 },
+  medium: { msaa: 2, maxDpr: 1.5, bloomScale: 0.5, bloom: true, shadowMap: 1024, pointLights: 4 },
+  high: { msaa: 4, maxDpr: 2, bloomScale: 0.5, bloom: true, shadowMap: 1536, pointLights: 6 },
+  ultra: { msaa: 4, maxDpr: 2.5, bloomScale: 1, bloom: true, shadowMap: 2048, pointLights: 8 },
 };
 
 export const QUALITY_ORDER: readonly QualityLevel[] = ['low', 'medium', 'high', 'ultra'];

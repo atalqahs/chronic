@@ -47,14 +47,14 @@ export const radii = { field: 12, sheet: 22, pill: 999 } as const;
 
 /** HDR emissive intensities for the 3D scene (values > 1 feed the bloom pass). */
 export const glow = {
-  today: 3.2,
+  today: 1.5,
   todayHalo: 0.9,
   milestone: 2.4,
   event: 1.4,
   period: 0.9,
   cluster: 1.1,
   thread: 1.5,
-  bloom: { strength: 0.72, radius: 0.5, threshold: 0.82 },
+  bloom: { strength: 0.55, radius: 0.6, threshold: 0.86 },
 } as const;
 
 /** Visual emphasis by item status (glow multiplier + marker style). Keys mirror the domain statuses. */
@@ -67,18 +67,27 @@ export const statusAppearance = {
   cancelled: { factor: 0.18, style: 'muted' },
 } as const;
 
-/** Scene colors (thread, fog, sky) derived from the palette. */
+/** Scene colors for the A+ art direction (ADR-016): charcoal world, obsidian path, blue TODAY. */
 export const sceneColors = {
-  fog: '#0A121A',
-  skyTop: palette.void,
-  skyHorizon: '#0A121A',
+  backdropCenter: '#141B21',
+  backdropEdge: '#040506',
+  haze: '#1C2126',
+  fog: '#0C1014',
+  floor: '#141C22',
+  ribbon: '#0C131A',
+  sandboxRibbon: '#2E2614',
   threadPast: palette.steelBlue,
   threadPresent: palette.electric,
   threadFuture: palette.cyan,
   threadSandbox: palette.gold,
   today: palette.electric,
   todayRim: palette.cyan,
-  floorDots: palette.steel,
+  todayBody: '#0D67A3',
+  radar: '#9FE3FF',
+  keyLight: '#DFE9F3',
+  lamp: '#D7E4EF',
+  hemiSky: '#20364A',
+  hemiGround: '#05080B',
 } as const;
 
 export const hexToNumber = (hex: string): number => Number.parseInt(hex.slice(1), 16);

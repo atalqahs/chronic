@@ -21,33 +21,32 @@ export function createCameraRig(camera: PerspectiveCamera) {
   let dragging = false;
 
   const pos = new Vector3(), look = new Vector3(), want = new Vector3(), wantLook = new Vector3();
-  const f = new Vector3(), a = new Vector3(), tmp = new Vector3();
+  const f = new Vector3();
 
   const cancelFlight = () => { flight?.kill(); flight = null; };
   const touch = () => { idle = 0; };
 
+  /** A+ framing (ADR-016): elevated, long lens; TODAY sits in the lower third with the past below it. */
+  const PITCH = 0.8;
+  let intro = 1;
   function pose(zoom: number) {
-    const back = 13 + zoom * 3.2;
-    const height = 5.4 + zoom * 2.1;
-    const ahead = 20 + zoom * 5;
-    const s = state.focusS;
-    threadPoint(s, f);
-    threadPoint(s - back, tmp);
-    threadPoint(s + ahead * 0.5, a);
-    want.set((tmp.x + f.x) * 0.5, height, f.z + back);
-    wantLook.set((a.x + f.x) * 0.5, -0.4, f.z - ahead * 0.35);
+    threadPoint(state.focusS, f);
+    wantLook.set(f.x * 0.3, 0, f.z - 9);
+    const d = (46 + zoom * 2.5) * (1.22 - 0.22 * intro);
+    const pitch = PITCH + (1 - intro) * 0.12;
+    want.set(wantLook.x - 1.5, Math.sin(pitch) * d, wantLook.z + Math.cos(pitch) * d);
     if (state.yaw !== 0) {
-      const dx = want.x - f.x, dz = want.z - f.z, c = Math.cos(state.yaw), sn = Math.sin(state.yaw);
-      want.x = f.x + dx * c - dz * sn;
-      want.z = f.z + dx * sn + dz * c;
+      const dx = want.x - wantLook.x, dz = want.z - wantLook.z, c = Math.cos(state.yaw), sn = Math.sin(state.yaw);
+      want.x = wantLook.x + dx * c - dz * sn;
+      want.z = wantLook.z + dx * sn + dz * c;
     }
     if (ambient && !reduced && idle > cameraMotion.idleBreathDelay) {
       const t = idle - cameraMotion.idleBreathDelay;
-      const k = Math.min(1, t / 2) * cameraMotion.idleBreathAmplitude * (1 + zoom * 0.5);
-      want.y += Math.sin(t * 0.6) * k * 4;
-      want.x += Math.sin(t * 0.37) * k * 6;
+      want.x += Math.sin(t * 0.18) * 0.6 * Math.min(1, t / 3);
     }
+    distance = d;
   }
+  let distance = 50;
 
   return {
     state,
@@ -57,6 +56,11 @@ export function createCameraRig(camera: PerspectiveCamera) {
     /** Layout key: changes only when zoom or rebasing changes the day→world mapping. */
     mapping() { const upd = unitsPerDay(state.zoom); return { upd, offset: state.focusS - state.focusDay * upd }; },
     focusPoint(out: Vector3) { return threadPoint(state.focusS, out); },
+    /** Current look-at point and camera distance (for shadow frustum, fog and facing). */
+    look: () => look,
+    distance: () => distance,
+    /** 0..1 progress of the opening crane-down (1 = settled). */
+    setIntro(v: number) { intro = v; },
 
     setFocus(day: number, zoom?: number) {
       cancelFlight();
@@ -71,7 +75,7 @@ export function createCameraRig(camera: PerspectiveCamera) {
     // --- direct manipulation -------------------------------------------------
     beginDrag() { cancelFlight(); dragging = true; state.velocity = 0; touch(); },
     dragBy(dyPx: number, dxPx: number, viewportH: number) {
-      const worldPerPx = (38 / Math.max(320, viewportH)) * (1 + state.zoom * 0.25);
+      const worldPerPx = (55 / Math.max(320, viewportH)) * (1 + state.zoom * 0.1);
       const days = (dyPx * worldPerPx) / unitsPerDay(state.zoom);
       target.focusDay += days;
       state.focusDay = target.focusDay - (target.focusDay - state.focusDay) * 0.2;
@@ -143,8 +147,8 @@ export function createCameraRig(camera: PerspectiveCamera) {
       pose(state.zoom);
       if (!initialized) { pos.copy(want); look.copy(wantLook); initialized = true; }
       const rate = cameraMotion.poseRate * (flight ? 2.2 : 1);
-      pos.set(damp(pos.x, want.x, rate, dt), damp(pos.y, want.y, rate * 1.4, dt), damp(pos.z, want.z, rate * 2.5, dt));
-      look.set(damp(look.x, wantLook.x, rate, dt), damp(look.y, wantLook.y, rate, dt), damp(look.z, wantLook.z, rate * 2.5, dt));
+      pos.set(damp(pos.x, want.x, rate, dt), damp(pos.y, want.y, rate * 2, dt), damp(pos.z, want.z, rate * 3, dt));
+      look.set(damp(look.x, wantLook.x, rate, dt), damp(look.y, wantLook.y, rate, dt), damp(look.z, wantLook.z, rate * 3, dt));
       camera.position.copy(pos);
       camera.lookAt(look);
       return rebased;
