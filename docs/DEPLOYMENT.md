@@ -1,6 +1,6 @@
 # Deployment — GitHub Pages
 
-The workflow `.github/workflows/deploy.yml` runs on every push to `main`:
+The workflow `.github/workflows/deploy.yml` runs on every push; it deploys only from the repository's **default branch**:
 `npm ci` → `npm run check` → timezone tests → Playwright e2e → `npm run build` → deploy `dist/` to Pages.
 
 ## One-time setup (repository owner)
@@ -8,7 +8,7 @@ The workflow `.github/workflows/deploy.yml` runs on every push to `main`:
    public exposes the *source code* only — user data never leaves the browser and is never committed.
    (Private Pages requires a paid GitHub plan.)
 2. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
-3. Merge the development branch into `main` (or run the workflow manually from `main`).
+3. Push to the default branch (or run the workflow manually on it).
 
 ## Expected URL
 `https://<owner>.github.io/chronic/` — the Vite base path is fixed to `/chronic/`.
