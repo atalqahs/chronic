@@ -71,7 +71,9 @@
 .chr-banner__text { flex: 1; }
 .chr-banner__action { border: 0; background: none; color: var(--c-silver); text-decoration: underline; text-underline-offset: 3px; font-size: var(--fs-xs); }
 
-.chr-empty { position: absolute; inset-inline: var(--sp-6); bottom: calc(150px + env(safe-area-inset-bottom)); text-align: center; }
+.chr-empty { position: absolute; inset-inline: 64px; bottom: calc(150px + env(safe-area-inset-bottom)); text-align: center; pointer-events: none; }
+.chr-hud > .chr-empty { pointer-events: none; }
+.chr-empty button { pointer-events: auto; }
 .chr-empty__title { font-size: var(--fs-lg); font-weight: 500; margin: 0 0 4px; }
 .chr-empty__body { color: var(--c-mist); font-size: var(--fs-sm); margin: 0 0 var(--sp-4); }
 .chr-inline-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: center; margin-block: var(--sp-3); }

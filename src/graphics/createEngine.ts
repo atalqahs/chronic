@@ -139,7 +139,7 @@ export function createEngine(): TimelineEngine {
     // The orb itself is an obstacle: no label may cover TODAY.
     const orbPx = Math.min(140, (today.radius * 2.6 * size.h) / Math.max(1, t.dist * Math.tan((camera.fov * Math.PI) / 360) * 2));
     const obstacles = t.visible ? [{ id: 'orb', x: t.x, y: t.y, w: orbPx * 2, h: orbPx * 2, priority: 0 }] : [];
-    if (t.visible) requests.push({ id: 'today', kind: 'today', title: model.todayLabel, sub: model.todayDateLabel, x: t.x, y: t.y - orbPx * 0.6, priority: 10_000 });
+    if (t.visible) requests.push({ id: 'today', kind: 'today', title: model.todayLabel, sub: model.todayDateLabel, x: t.x, y: t.y - orbPx, priority: 10_000 });
     const maxDist = LABEL_DISTANCE * (1 + rig.state.zoom * 0.1);
     for (const a of layout.anchors) {
       const sp = screen(a.pos);
@@ -186,7 +186,8 @@ export function createEngine(): TimelineEngine {
     if (!running || !renderer || !composer) return;
     raf = requestAnimationFrame(frame);
     const t = time / 1000;
-    const dt = Math.min(0.05, lastTime ? t - lastTime : 1 / 60);
+    const rawDt = lastTime ? t - lastTime : 1 / 60;
+    const dt = Math.min(0.05, rawDt);
     lastTime = t;
     shared.uTime.value = t;
     const rebased = rig.update(dt);
@@ -199,7 +200,7 @@ export function createEngine(): TimelineEngine {
     renderer.info.reset();
     composer.render(t);
 
-    const sample = monitor.sample(dt * 1000);
+    const sample = monitor.sample(rawDt * 1000);
     if (sample) {
       const info = renderer.info.render;
       emit('perf', { ...sample, quality, drawCalls: info.calls, triangles: info.triangles });

@@ -33,3 +33,9 @@
 
 ### سجل المراحل
 - P1 التخطيط: superpowers (brainstorming, writing-plans)، architecture-and-design، electron-architecture (مبادئ)، frontend-design.
+- P2 التأسيس: core-typescript (strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes، Branded types)، react 11-eslint/12-prettier، frontend-conventions (حدود الطبقات آليًا).
+- P5/P6/P7 النواة والسيناريوهات والحفظ: superpowers test-driven-development (رأينا الاختبارات تفشل أولًا لكل وحدة domain/layout)، test-quality، architecture-and-design (Ports/Adapters, Result).
+- P3 المحرك الرسومي: threejs-scenes (vanilla، ملكية الموارد، cinematic grade، لا تخصيص في الحلقة)، threejs-postprocessing (tonemapping مرة واحدة في OutputPass، resize لكل الأهداف)، threejs-performance (instancing، قياس draw calls، autoReset=false)، threejs-shaders، 3d-web-pack add-postprocessing (ميزانية التأثيرات)، webgpu-claude-skill (مرجع لقرار التأجيل).
+- P4 النظام البصري والحركة: frontend-design (المراجعة الذاتية بعد كل لقطة)، motion-design (tokens والشخصية)، animation-forge (squash/stretch للأزرار، anticipation في الـDive)، gsap-react (useGSAP + scope في Sheet)، gsap-performance (transform/opacity فقط)، motion-graphics milestone-reveal/title-sequence (تسلسل الإقلاع).
+- P8 الاختبار والمراجعة: superpowers verification-before-completion (كل ادعاء في docs/TEST_RESULTS.md مدعوم بتشغيل فعلي)، threejs-testing (لقطات Playwright)، react 13-testing، vercel react-best-practices (selectors ضيقة، chunk منفصل لـthree).
+- اكتشافات أثناء المراجعة الذاتية البصرية: غمر الكرة بالتوهج، كسر اتجاه التواريخ العربية، aliasing للخيط، وسم TODAY محجوب بعائق الكرة، طبقة الحالة الفارغة تحجب أزرار التكبير — كلها أُصلحت وأُضيف لها اختبار حيث أمكن.

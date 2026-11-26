@@ -86,3 +86,12 @@ describe('label obstacles', () => {
     expect(placed.map((p) => p.id)).toEqual(['b']);
   });
 });
+
+describe('frame monitor', () => {
+  it('reports after the real elapsed window even at very low frame rates', async () => {
+    const { createFrameMonitor } = await import('@/graphics/performance/frameMonitor');
+    const m = createFrameMonitor(2000);
+    expect(m.sample(1000)).toBeNull();
+    expect(m.sample(1000)).toEqual({ fps: 1, frameMs: 1000 });
+  });
+});
