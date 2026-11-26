@@ -12,13 +12,15 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
-type Concept = 'A' | 'B' | 'C';
+type Concept = 'A' | 'B' | 'C' | 'F';
 const params = new URLSearchParams(location.search);
 const concept = (params.get('c') ?? 'A') as Concept;
 const frozen = params.has('t') ? Number(params.get('t')) : null;
+/** F = final merge: A base + C's lamp pool and surface reading + B's orb core (refs 01–03). */
+const isF = concept === 'F';
 
 const C = {
-  bgCenter: new THREE.Color('#0d1923'), bgEdge: new THREE.Color('#04070a'),
+  bgCenter: new THREE.Color(isF ? '#141b21' : '#0d1923'), bgEdge: new THREE.Color(isF ? '#040506' : '#04070a'),
   electric: new THREE.Color('#38BDF8'), cyan: new THREE.Color('#70D6FF'), copper: new THREE.Color('#E19A64'),
   steelBlue: new THREE.Color('#8198CF'), gold: new THREE.Color('#BDB38D'), violet: new THREE.Color('#B48CD8'),
   jade: new THREE.Color('#6FCFAE'), silver: new THREE.Color('#DCE6ED'),
@@ -115,14 +117,16 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const room = new RoomEnvironment();
 scene.environment = pmrem.fromScene(room, 0.04).texture;
 scene.environmentIntensity = concept === 'C' ? 0.32 : 0.22;
-scene.fog = new THREE.Fog(C.bgEdge.clone().lerp(C.bgCenter, 0.5), concept === 'C' ? 58 : 34, concept === 'C' ? 115 : 72);
+scene.fog = new THREE.Fog(C.bgEdge.clone().lerp(C.bgCenter, 0.5), concept === 'C' ? 58 : isF ? 42 : 34, concept === 'C' ? 115 : isF ? 88 : 72);
 
 // Backdrop: dark navy radial gradient (no stars).
 const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   depthWrite: false, depthTest: false,
   uniforms: { uC: { value: C.bgCenter }, uE: { value: C.bgEdge } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
-  fragmentShader: 'uniform vec3 uC, uE; varying vec2 vUv; void main(){ float d = length((vUv - vec2(0.5, 0.62)) * vec2(1.3, 1.0)); gl_FragColor = vec4(mix(uC, uE, smoothstep(0.05, 0.85, d)), 1.0); }',
+  fragmentShader: `uniform vec3 uC, uE; varying vec2 vUv; void main(){ float d = length((vUv - vec2(0.5, 0.62)) * vec2(1.3, 1.0)); vec3 c = mix(uC, uE, smoothstep(0.05, 0.85, d));
+    ${isF ? 'float hz = exp(-pow(length((vUv - vec2(0.82, 0.86)) * vec2(1.6, 1.0)) / 0.32, 2.0)); c += vec3(0.11, 0.13, 0.15) * hz;' : ''}
+    gl_FragColor = vec4(c, 1.0); }`,
 }));
 bg.frustumCulled = false; bg.renderOrder = -100;
 scene.add(bg);
@@ -130,7 +134,9 @@ scene.add(bg);
 const camera = new THREE.PerspectiveCamera(concept === 'C' ? 30 : 29, W / H, 0.5, 400);
 
 // Floor
-const floorMat = concept === 'C'
+const floorMat = isF
+  ? new THREE.MeshPhysicalMaterial({ color: '#141c22', metalness: 0.35, roughness: 0.55, clearcoat: 0.45, clearcoatRoughness: 0.55, roughnessMap: brushedTexture(), envMapIntensity: 0.9 })
+  : concept === 'C'
   ? new THREE.MeshPhysicalMaterial({ color: '#3a4651', metalness: 0.5, roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.4, roughnessMap: brushedTexture(), envMapIntensity: 1 })
   : concept === 'B'
     ? new THREE.MeshStandardMaterial({ color: '#111c25', metalness: 0.4, roughness: 0.32 })
@@ -155,9 +161,9 @@ key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -26, right: 26, top: 34, bottom: -34, near: 1, far: 90 });
 key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 3;
 scene.add(key, key.target, new THREE.HemisphereLight('#20364a', '#05080b', 0.35));
-if (concept === 'C') {
-  const lamp = new THREE.SpotLight('#d7e4ef', 900, 70, 0.5, 0.95, 1.7);
-  lamp.position.set(-4, 26, 2); lamp.target.position.set(0, 0, -6); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.0003;
+if (concept === 'C' || isF) {
+  const lamp = new THREE.SpotLight('#d7e4ef', isF ? 520 : 900, 70, isF ? 0.36 : 0.5, 0.95, 1.7);
+  lamp.position.set(isF ? 3 : -4, 26, isF ? 6 : 2); lamp.target.position.set(isF ? pathX(0) : 0, 0, isF ? 1 : -6); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.0003;
   scene.add(lamp, lamp.target);
 }
 
@@ -198,13 +204,13 @@ function underglow(width: number, intensity: number) {
 function radarPlane(center: THREE.Vector3, rMax: number) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { uT: { value: 0 }, uC: { value: C.cyan }, uMax: { value: rMax }, uIntro: { value: 0 } },
+    uniforms: { uT: { value: 0 }, uC: { value: isF ? new THREE.Color('#9fe3ff') : C.cyan }, uMax: { value: rMax }, uIntro: { value: 0 } },
     vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `uniform float uT, uMax, uIntro; uniform vec3 uC; varying vec2 vP;
       float ring(float r, float R, float w){ return exp(-pow((r - R) / w, 2.0)); }
       void main(){ float r = length(vP); float a = 0.0;
-        for (int i = 0; i < 5; i++) { float R = 1.35 + float(i) * 1.15; a += ring(r, R, 0.016 + float(i)*0.002) * (0.55 - float(i) * 0.1) * smoothstep(0.0, 1.0, uIntro * 5.0 - float(i)); }
-        for (int k = 0; k < 3; k++) { float p = fract(uT * 0.2 + float(k) / 3.0); float R = mix(1.0, uMax * 0.92, 1.0 - pow(1.0 - p, 1.6)); a += ring(r, R, 0.03) * pow(1.0 - p, 1.7) * min(1.0, p * 10.0) * 0.9 * uIntro; }
+        for (int i = 0; i < ${isF ? 6 : 5}; i++) { float R = ${isF ? '1.3 + float(i) * 1.05' : '1.35 + float(i) * 1.15'}; a += ring(r, R, ${isF ? '0.013' : '0.016 + float(i)*0.002'}) * (${isF ? '0.95 - float(i) * 0.14' : '0.55 - float(i) * 0.1'}) * smoothstep(0.0, 1.0, uIntro * 6.0 - float(i)); }
+        for (int k = 0; k < 3; k++) { float p = fract(uT * 0.2 + float(k) / 3.0); float R = mix(1.0, uMax * 0.92, 1.0 - pow(1.0 - p, 1.6)); a += ring(r, R, ${isF ? '0.018' : '0.03'}) * pow(1.0 - p, 1.7) * min(1.0, p * 10.0) * ${isF ? '1.1' : '0.9'} * uIntro; }
         a += exp(-r * r * 0.12) * 0.07;
         gl_FragColor = vec4(uC * a * (1.0 - smoothstep(uMax * 0.85, uMax, r)), 1.0); }`,
   });
@@ -217,11 +223,11 @@ function radarPlane(center: THREE.Vector3, rMax: number) {
 const RIB_Y = concept === 'C' ? 0 : 0.62;
 const animated: { update: (t: number) => void }[] = [];
 
-if (concept === 'A') {
+if (concept === 'A' || isF) {
   const ribbonMat = new THREE.MeshPhysicalMaterial({ color: '#0c131a', metalness: 0.55, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.5, sheen: 0.5, sheenColor: new THREE.Color('#1d4a66'), sheenRoughness: 0.4 });
   const ribbon = new THREE.Mesh(sweep(roundedRect(0.72, 0.34, 0.16, 8), S_MIN, S_MAX, RIB_Y, 800), ribbonMat);
   ribbon.castShadow = true; ribbon.receiveShadow = true; scene.add(ribbon);
-  scene.add(underglow(1.7, 0.13));
+  scene.add(underglow(1.6, isF ? 0.07 : 0.13));
 } else if (concept === 'B') {
   const glass = new THREE.MeshPhysicalMaterial({ color: '#0b1a24', metalness: 0.1, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.38, envMapIntensity: 2.2, depthWrite: false });
   const tube = new THREE.Mesh(sweep(circle(0.34, 32), S_MIN, S_MAX, RIB_Y, 800), glass);
@@ -282,11 +288,12 @@ STOPS.forEach((st, i) => {
     const glass = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshPhysicalMaterial({ color: '#05090d', metalness: 0.2, roughness: 0.05, clearcoat: 1, emissive: st.color, emissiveIntensity: 0.18, transparent: true, opacity: 0.85 }));
     const glow = new THREE.Mesh(new THREE.TorusGeometry(r * 0.78, 0.008, 8, 64), new THREE.MeshBasicMaterial({ color: st.color.clone().multiplyScalar(3) }));
     head = new THREE.Group(); head.add(ring, glass, glow); head.position.y = stemH + r;
+    if (isF) { const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshBasicMaterial({ color: st.color.clone().multiplyScalar(2.4) })); dot.position.y = 0.02; g.add(dot); }
     ring.castShadow = true;
   }
   g.add(head);
   pool(base, st.color, st.kind === 'milestone' ? 3.6 : 2.4, st.kind === 'milestone' ? 0.16 : 0.1);
-  const pl = new THREE.PointLight(st.color, st.kind === 'milestone' ? 7 : 3, 7, 2); pl.position.set(base.x, stemH * 0.7 + 0.5, base.z); scene.add(pl);
+  const pl = new THREE.PointLight(st.color, (st.kind === 'milestone' ? 7 : 3) * (isF ? 0.7 : 1), isF ? 9 : 7, 2); pl.position.set(base.x, stemH * 0.7 + (isF ? 1.4 : 0.5), base.z); scene.add(pl);
 
   const el = document.createElement('div'); el.className = 'label';
   el.innerHTML = '<b></b><span></span>'; (el.children[0] as HTMLElement).textContent = st.title; (el.children[1] as HTMLElement).textContent = st.date;
@@ -304,18 +311,20 @@ STOPS.forEach((st, i) => {
 const todayBase = pointAt(0, concept === 'C' ? 0 : RIB_Y + 0.13);
 const ORB_R = 0.95;
 const orbGroup = new THREE.Group(); orbGroup.position.copy(todayBase); orbGroup.position.y += ORB_R * (concept === 'C' ? 0.78 : 0.92); scene.add(orbGroup);
-const orbMat = concept === 'B'
+const orbMat = isF
+  ? new THREE.MeshPhysicalMaterial({ color: '#0d67a3', metalness: 0.05, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.03, emissive: C.electric, emissiveIntensity: 0.3, transparent: true, opacity: 0.8, envMapIntensity: 1.9, depthWrite: false })
+  : concept === 'B'
   ? new THREE.MeshPhysicalMaterial({ color: '#0a2a40', roughness: 0.03, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.45, envMapIntensity: 2.4, depthWrite: false })
   : new THREE.MeshPhysicalMaterial({ color: '#0f74b5', metalness: 0.1, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, emissive: C.electric, emissiveIntensity: 0.55, sheen: 0.4, sheenColor: C.cyan, envMapIntensity: 1.6 });
 const orb = new THREE.Mesh(new THREE.SphereGeometry(ORB_R, 96, 64), orbMat);
 orb.castShadow = concept !== 'B';
 orbGroup.add(orb);
 // Inner core: gives depth (light from inside), kept below bloom threshold except its heart.
-const orbCore = new THREE.Mesh(new THREE.SphereGeometry(ORB_R * (concept === 'B' ? 0.55 : 0.62), 48, 32), new THREE.ShaderMaterial({
+const orbCore = new THREE.Mesh(new THREE.SphereGeometry(ORB_R * (concept === 'B' ? 0.55 : isF ? 0.58 : 0.62), 48, 32), new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   uniforms: { uC: { value: C.cyan }, uT: { value: 0 } },
   vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix*mv; }',
-  fragmentShader: 'uniform vec3 uC; uniform float uT; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(max(dot(vN,vV),0.0), 2.5); float sw = 0.75 + 0.25*sin(vP.y*9.0 + uT*0.9 + sin(vP.x*6.0 - uT*0.5)*1.4); gl_FragColor = vec4(uC * f * sw * 1.15, 1.0); }',
+  fragmentShader: `uniform vec3 uC; uniform float uT; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(max(dot(vN,vV),0.0), 2.5); float sw = 0.75 + 0.25*sin(vP.y*9.0 + uT*0.9 + sin(vP.x*6.0 - uT*0.5)*1.4); gl_FragColor = vec4(uC * f * sw * ${isF ? '1.5' : '1.15'}, 1.0); }`,
 }));
 orbGroup.add(orbCore);
 // Fresnel rim shell (soft edge light, not a blob).
@@ -326,7 +335,7 @@ const rim = new THREE.Mesh(new THREE.SphereGeometry(ORB_R * 1.06, 64, 48), new T
   fragmentShader: 'uniform vec3 uC; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(uC * f * 0.9, 1.0); }',
 }));
 orbGroup.add(rim);
-const orbLight = new THREE.PointLight(C.electric, 16, 12, 2); orbLight.position.copy(orbGroup.position); orbLight.position.y += 0.6; scene.add(orbLight);
+const orbLight = new THREE.PointLight(C.electric, 16, 12, 2); orbLight.position.copy(orbGroup.position); orbLight.position.y += isF ? 1.6 : 0.6; scene.add(orbLight);
 pool(todayBase, C.electric, 7.5, 0.2);
 
 // Radar: thin concentric rings on the path plane, alpha falling outward; three expand continuously.
