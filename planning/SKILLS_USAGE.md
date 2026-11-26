@@ -1,0 +1,35 @@
+# SKILLS USAGE LOG
+
+**طريقة الوصول:** استُنسخت المستودعات الخمسة عشر (`git clone --depth 1`) إلى مجلد مؤقت خارج المشروع، وقُرئت ملفات `SKILL.md` ذات الصلة كمراجع نصية. **لم يُنفَّذ أي سكربت** من أي مستودع (مثلًا `obra/superpowers/skills/brainstorming/scripts/start-server.sh` و`threejs-scenes/scripts/query-threejs-docs.js` لم تُشغَّل). لم تُثبَّت أي مكتبة لمجرد ورودها في مهارة. لم تُستخدم خدمات مدفوعة.
+
+| # | الحزمة | الوصول | الترخيص | الدور في CHRONOS | قرارات ناتجة |
+|---|---|---|---|---|---|
+| 1 | cesartevisual/threejs-skills (24 مهارة) | ✅ | MIT | scene, postprocessing, performance, r3f, shaders, testing, interaction | ملكية الموارد والتخلص (ADR-002)؛ tone mapping مرة واحدة في نهاية السلسلة؛ resize لكل الأهداف؛ مقارنة r3f رُفضت |
+| 2 | dgreenheck/webgpu-claude-skill | ✅ | غير مذكور في الجذر (تحقق: لا ملف LICENSE) — استُخدم كمرجع قراءة فقط | تقييم WebGPU/TSL | ADR-003: تأجيل WebGPU؛ تحديد متطلبات الانتقال (node materials، device-loss) |
+| 3 | tuomashatakka/threejs-scenes-skill | ✅ | غير مذكور — قراءة فقط | vanilla three، cinematic lighting، post chain، touch controls، anti-patterns | بنية الوحدات `{update, dispose}`؛ تدرج لوني سينمائي؛ لا تخصيص في الحلقة |
+| 4 | skinnye/3d-web-pack | ✅ | MIT | add-postprocessing (ميزانية التأثيرات)، scaffold | ترتيب Bloom→Grade→Output، ميزانية الأداء؛ (مكتبة postprocessing لـR3F لم تُستخدم — ADR-002) |
+| 5 | greensock/gsap-skills | ✅ | MIT | gsap-core/timeline/react/performance | `useGSAP` + scope؛ `gsap.context` في المحرك؛ transform/opacity فقط؛ لا tweens لكل إطار |
+| 6 | Eskapeum/animation-forge | ✅ | غير مذكور — قراءة فقط | فلسفة الحركة، مبادئ ديزني، تدقيق الحركة | Anticipation في Dive، Follow-through في التباطؤ، Staging للـBoot |
+| 7 | LottieFiles/motion-design-skill | ✅ | MIT | التوقيت/Easing/الشخصية | جدول motion tokens؛ شخصية "Weighted & Precise" |
+| 8 | charlie947/motion-graphics-skills | ✅ | MIT | milestone-reveal، title-sequence-3d، motion-effects | Boot sequence كلحظة واحدة منسقة؛ كشف المحطة عند الوصول — مُكيّفة للزمن الحقيقي |
+| 9 | anthropics/skills — frontend-design | ✅ | انظر LICENSE.txt بالمهارة | الاتجاه البصري، تجنب القوالب | DESIGN_SYSTEM §1؛ قرار جريء واحد (المشهد)؛ لا eyebrows/لا بطاقات |
+| 10 | DeveYou/electron-desktop-architecture-skill | ✅ | MIT | مبادئ الفصل فقط (بلا Electron) | Modular monolith؛ Vertical slices؛ Ports/Adapters؛ CSP صارمة |
+| 11 | danielteles/awesome-agent-skills | ✅ | CC-BY-4.0 | architecture-and-design، core-typescript، i18n، test-quality، tokens | Branded types، Discriminated unions، Result، خصائص CSS منطقية، Intl |
+| 12 | JoostKiens/frontend-convention-skills | ✅ | MIT | react-architecture، general | طبقة Foundation مقابل Domain للمكونات (components/ vs features/) — اعتماد باتجاه واحد |
+| 13 | Nupke/react-claude-skills (22) | ✅ | غير مذكور — قراءة فقط | state-management، file-organization، testing، performance، accessibility | سلم ملكية الحالة (local → view store → document store)؛ derive-first |
+| 14 | obra/superpowers | ✅ | MIT | brainstorming، writing-plans، TDD، verification-before-completion، code review | BRAINSTORM.md، IMPLEMENTATION_PLAN.md، TDD للنواة، بوابات التحقق |
+| 15 | vercel-labs/agent-skills | ✅ | غير مذكور في الجذر | react-best-practices، composition-patterns، web-design-guidelines | تقسيم الحزمة (lazy sheets)، تقليل re-render (selectors ضيقة)، تجنب waterfalls في الإقلاع |
+
+## قرارات تعارض بين المهارات
+| التعارض | القرار |
+|---|---|
+| 3d-web-pack و threejs-r3f يفترضان R3F؛ threejs-scenes يفضّل vanilla | vanilla (شرط الاستقلال) |
+| animation-forge يقترح Motion/Framer أيضًا؛ gsap-skills يقترح GSAP | GSAP وحده (مكتبة واحدة للحركة) |
+| electron skill يقترح Tailwind + shadcn | لا Tailwind: CSS Variables من tokens تكفي ونتجنب مكتبتين للتنسيق |
+| superpowers/brainstorming يطلب موافقة المستخدم على التصميم قبل التنفيذ | المواصفات تفوّض بالتنفيذ بعد اجتياز Quality Gate الداخلي → نفذنا مع توثيق القرارات هنا ليراجعها المستخدم |
+
+## تحديث أثناء التنفيذ
+يُحدَّث هذا الملف عند استخدام مهارة في مرحلة لاحقة (انظر قسم "سجل المراحل" أدناه).
+
+### سجل المراحل
+- P1 التخطيط: superpowers (brainstorming, writing-plans)، architecture-and-design، electron-architecture (مبادئ)، frontend-design.
