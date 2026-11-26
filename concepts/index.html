@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>CHRONOS — Concept Lab</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #04070a; overflow: hidden; }
+  canvas { display: block; }
+  #labels { position: fixed; inset: 0; pointer-events: none; font-family: 'IBM Plex Sans Arabic', sans-serif; }
+  .label { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap;
+    text-shadow: 0 1px 12px rgba(2,4,7,.95); }
+  .label b { font-weight: 500; font-size: 12.5px; color: #DCE6ED; }
+  .label span { font-size: 10.5px; color: var(--c, #8A9AA6); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .label.today b { font-family: 'IBM Plex Mono', monospace; font-weight: 500; font-size: 15px; letter-spacing: .28em; color: #E6F6FF; text-shadow: 0 0 18px rgba(56,189,248,.7); }
+  .label.today span { font-size: 11.5px; color: #B9C7D2; }
+  .label.end { font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: .3em; color: #6E7E8A; }
+  #brand { position: fixed; top: 54px; right: 22px; left: 22px; display: flex; justify-content: space-between; align-items: baseline; font-family: 'IBM Plex Mono', monospace; color: #DCE6ED; }
+  #brand b { font-weight: 300; letter-spacing: .42em; font-size: 15px; }
+  #brand span { font-size: 10px; letter-spacing: .25em; color: #6E7E8A; }
+</style>
+</head>
+<body>
+<div id="brand"><b dir="ltr">CHRONOS</b><span id="cname"></span></div>
+<div id="labels"></div>
+<script type="module">
+  import '@fontsource/ibm-plex-sans-arabic/400.css';
+  import '@fontsource/ibm-plex-sans-arabic/500.css';
+  import '@fontsource/ibm-plex-mono/300.css';
+  import '@fontsource/ibm-plex-mono/500.css';
+  const names = { A: 'A · OBSIDIAN RIBBON', B: 'B · GLASS CONDUIT', C: 'C · MACHINED TABLE' };
+  document.getElementById('cname').textContent = names[new URLSearchParams(location.search).get('c') ?? 'A'];
+  import('./lab.ts');
+</script>
+</body>
+</html>

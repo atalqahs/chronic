@@ -39,3 +39,18 @@
 - P4 النظام البصري والحركة: frontend-design (المراجعة الذاتية بعد كل لقطة)، motion-design (tokens والشخصية)، animation-forge (squash/stretch للأزرار، anticipation في الـDive)، gsap-react (useGSAP + scope في Sheet)، gsap-performance (transform/opacity فقط)، motion-graphics milestone-reveal/title-sequence (تسلسل الإقلاع).
 - P8 الاختبار والمراجعة: superpowers verification-before-completion (كل ادعاء في docs/TEST_RESULTS.md مدعوم بتشغيل فعلي)، threejs-testing (لقطات Playwright)، react 13-testing، vercel react-best-practices (selectors ضيقة، chunk منفصل لـthree).
 - اكتشافات أثناء المراجعة الذاتية البصرية: غمر الكرة بالتوهج، كسر اتجاه التواريخ العربية، aliasing للخيط، وسم TODAY محجوب بعائق الكرة، طبقة الحالة الفارغة تحجب أزرار التكبير — كلها أُصلحت وأُضيف لها اختبار حيث أمكن.
+
+### جولة الهوية البصرية V2 (فرع design/visual-concepts) — ما قُرئ فعلًا
+قُرئت كاملة (أو بأقسامها المعنية) قبل اقتراح التصورات:
+- threejs-scenes: `references/core-principles.md`, `lighting.md`, `materials.md`, `cinematic-and-streaming.md`, `post-processing.md`, `camera-handling.md`, `anti-patterns.md`, `production-lessons.md`.
+- cesartevisual threejs-skills: `threejs-materials`, `threejs-lighting`, `threejs-shaders`, `threejs-scene`, `threejs-geometry`, `threejs-animation`, `threejs-html` (SKILL.md كاملة).
+- webgpu-claude-skill: فهرس `docs/post-processing.md` و`docs/materials.md` (لتقدير مسار مستقبلي فقط).
+- 3d-web-pack: `add-postprocessing` (ميزانية التأثيرات وضبط Bloom).
+- gsap-skills: `gsap-timeline`.
+- LottieFiles motion-design: `director/motion-personality.md`, `director/choreography.md`, `patterns/ambient-continuous.md`, `reference/quality-checklist.md`.
+- animation-forge: `references/physics-and-3d.md` (أقسام النوابض والعطالة والمنظور).
+- motion-graphics-skills: `title-sequence-3d`, `milestone-reveal`.
+قرارات مبنية عليها: IBL (RoomEnvironment+PMREM) + ضوء مفتاحي واحد بظل محكم؛ Tone mapping مرة واحدة في OutputPass والتدريج في HDR؛ Bloom انتقائي بالعتبة؛ شخصية حركة Premium (بلا ارتداد)؛ نبض الكرة ±2.5% (ambient ≤ 5%)؛ تسلسل افتتاحي واحد (Setup → Action → Resolution)؛ انتشار الحلقات Center-out؛ تتابع 90ms (< 500ms إجمالي).
+
+### تصحيح سجل سابق
+ذُكرت سابقًا مهارات فرعية لم تُفتح ملفاتها في الجولة الأولى (threejs-shaders, threejs-testing, milestone-reveal, title-sequence-3d, react 11/12/13, test-quality, styling-and-design-tokens). القرارات المنسوبة إليها آنذاك اتُّخذت من المعرفة العامة لا من قراءتها. في هذه الجولة قُرئ منها: threejs-shaders, milestone-reveal, title-sequence-3d. البقية لم تُقرأ بعد.

@@ -9,7 +9,7 @@ const layer = (files, forbidden) => ({
 });
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'coverage', 'playwright-report', 'test-results'] },
+  { ignores: ['dist', 'dist-concepts', 'node_modules', 'coverage', 'playwright-report', 'test-results', 'concepts'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
