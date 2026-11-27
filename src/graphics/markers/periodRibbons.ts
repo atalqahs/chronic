@@ -22,10 +22,10 @@ export function createPeriodRibbons(shared: SharedUniforms) {
       void main(){ vUv = uv; vC = aColor; vI = aI; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: /* glsl */ `${FOG_UNIFORMS}
       varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vC; varying float vI; varying float vDist;
-      void main(){ float rim = pow(1.0 - abs(dot(normalize(vN), vV)), 2.0);
-        float ends = smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x);
-        float caps = exp(-pow(vUv.x / 0.015, 2.0)) + exp(-pow((1.0 - vUv.x) / 0.015, 2.0));
-        gl_FragColor = vec4(vC * (pow(rim, 1.6) * 0.22 * ends + caps * 0.8) * vI * (1.0 - fogAmount(vDist)), 1.0); }`,
+      void main(){ float rim = sq(1.0 - abs(dot(normalize(vN), vV)));
+        float ends = smoothstep(0.0, 0.04, vUv.x) * (1.0 - smoothstep(0.96, 1.0, vUv.x));
+        float caps = exp(-sq(vUv.x / 0.015)) + exp(-sq((1.0 - vUv.x) / 0.015));
+        gl_FragColor = vec4(vC * (spow(rim, 1.6) * 0.22 * ends + caps * 0.8) * vI * (1.0 - fogAmount(vDist)), 1.0); }`,
   });
   const mesh = new Mesh(new BufferGeometry(), material);
   mesh.frustumCulled = false;

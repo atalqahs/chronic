@@ -1,5 +1,15 @@
+/**
+ * Portable math (see docs/RCA-safari-black-screen.md): GLSL ES and Metal leave pow(x<0, y) and
+ * smoothstep(e0>=e1) UNDEFINED; Apple GPUs return NaN, and bloom spreads one NaN over the frame.
+ * Every custom shader uses these instead of raw pow(). Enforced by tests/unit/graphics/shaderPortability.
+ */
+export const SAFE_MATH = /* glsl */ `
+float sq(float x) { return x * x; }
+float spow(float x, float y) { return pow(max(x, 0.0), y); }
+`;
+
 /** Shared GLSL chunks for custom (non-PBR) scene shaders. Fog matches THREE.Fog (linear). */
-export const FOG_UNIFORMS = /* glsl */ `
+export const FOG_UNIFORMS = /* glsl */ `${SAFE_MATH}
 uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
@@ -52,8 +62,8 @@ void main() {
   if (r > 1.0) discard;
   float glow = exp(-r * r * 6.0);
   float a;
-  if (vStyle > 5.5 && vStyle < 6.5) a = smoothstep(0.07, 0.0, abs(r - 0.8)) + glow * 0.12;
-  else if (vStyle > 6.5 && vStyle < 7.5) a = smoothstep(0.06, 0.0, abs(r - 0.6)) * 0.7;
+  if (vStyle > 5.5 && vStyle < 6.5) a = (1.0 - smoothstep(0.0, 0.07, abs(r - 0.8))) + glow * 0.12;
+  else if (vStyle > 6.5 && vStyle < 7.5) a = (1.0 - smoothstep(0.0, 0.06, abs(r - 0.6))) * 0.7;
   else if (vStyle > 7.5) a = exp(-r * r * 16.0);
   else a = glow;
   float fog = 1.0 - smoothstep(uFogNear, uFogFar, vDist);

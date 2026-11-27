@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { hexToNumber, sceneColors } from '@/design-system/tokens';
-import { FOG_UNIFORMS } from '../shaders/common';
+import { FOG_UNIFORMS, SAFE_MATH } from '../shaders/common';
 import type { SharedUniforms } from './sharedUniforms';
 
 /**
@@ -24,10 +24,10 @@ export function createAtmosphere(scene: Scene, shared: SharedUniforms) {
       uAspect: { value: 0.5 },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
-    fragmentShader: /* glsl */ `uniform vec3 uC, uE, uH; uniform float uAspect; varying vec2 vUv;
+    fragmentShader: /* glsl */ `${SAFE_MATH} uniform vec3 uC, uE, uH; uniform float uAspect; varying vec2 vUv;
       void main(){ float d = length((vUv - vec2(0.5, 0.62)) * vec2(1.3 * min(1.0, uAspect * 2.0), 1.0));
         vec3 c = mix(uC, uE, smoothstep(0.05, 0.85, d));
-        float hz = exp(-pow(length((vUv - vec2(0.82, 0.86)) * vec2(1.6, 1.0)) / 0.32, 2.0));
+        float hz = exp(-sq(length((vUv - vec2(0.82, 0.86)) * vec2(1.6, 1.0)) / 0.32));
         gl_FragColor = vec4(c + uH * hz * 0.75, 1.0); }`,
   }));
   backdrop.frustumCulled = false;
@@ -52,7 +52,7 @@ export function createAtmosphere(scene: Scene, shared: SharedUniforms) {
       void main(){
         float streak = texture2D(uStreaks, vW.xz / 7.0).r;
         float d = length(vW.xz - uLampAt.xz);
-        float pool = exp(-pow(d / 7.5, 2.0));
+        float pool = exp(-sq(d / 7.5));
         vec3 c = uBase * (0.75 + 0.5 * streak) + uLamp * pool * (0.06 + 0.05 * streak);
         gl_FragColor = vec4(mix(c, uFogColor, fogAmount(length(cameraPosition - vW))), 1.0);
       }`,

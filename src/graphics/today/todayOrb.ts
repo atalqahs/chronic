@@ -1,7 +1,7 @@
 import { AdditiveBlending, BackSide, Color, DoubleSide, Group, Mesh, MeshPhysicalMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry } from 'three';
 import { hexToNumber, sceneColors } from '@/design-system/tokens';
 import type { SharedUniforms } from '../lighting/sharedUniforms';
-import { FOG_UNIFORMS } from '../shaders/common';
+import { FOG_UNIFORMS, SAFE_MATH } from '../shaders/common';
 import { RIBBON_TOP, RIBBON_Y } from '../timeline/threadPath';
 
 export const ORB_RADIUS = 0.95;
@@ -34,8 +34,8 @@ export function createTodayOrb(shared: SharedUniforms) {
     transparent: true, depthWrite: false, blending: AdditiveBlending,
     uniforms: { uC: { value: cyan }, uTime: shared.uTime, uMotion: motion },
     vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix*mv; }',
-    fragmentShader: /* glsl */ `uniform vec3 uC; uniform float uTime, uMotion; varying vec3 vN; varying vec3 vV; varying vec3 vP;
-      void main(){ float f = pow(max(dot(vN, vV), 0.0), 2.5); float t = uTime * uMotion;
+    fragmentShader: /* glsl */ `${SAFE_MATH} uniform vec3 uC; uniform float uTime, uMotion; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      void main(){ float f = spow(dot(vN, vV), 2.5); float t = uTime * uMotion;
         float sw = 0.75 + 0.25 * sin(vP.y * 9.0 + t * 0.9 + sin(vP.x * 6.0 - t * 0.5) * 1.4);
         gl_FragColor = vec4(uC * f * sw * 1.5, 1.0); }`,
   }));
@@ -45,7 +45,7 @@ export function createTodayOrb(shared: SharedUniforms) {
   const rim = new Mesh(rimGeometry, new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending, side: BackSide, uniforms: { uC: { value: electric } },
     vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
-    fragmentShader: 'uniform vec3 uC; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(uC * f * 0.9, 1.0); }',
+    fragmentShader: `${SAFE_MATH} uniform vec3 uC; varying vec3 vN; varying vec3 vV; void main(){ float f = spow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(uC * f * 0.9, 1.0); }`,
   }));
   rim.renderOrder = 23;
   orb.add(core, shell, rim);
@@ -64,9 +64,9 @@ export function createTodayOrb(shared: SharedUniforms) {
         float r = length(vP); float a = 0.0;
         for (int k = 0; k < 3; k++) {
           float p = fract(uTime * 0.16 * uSpeed + float(k) / 3.0);
-          float R = mix(${(ORB_RADIUS * 1.05).toFixed(3)}, uMax * 0.92, 1.0 - pow(1.0 - p, 1.6));
-          float ring = exp(-pow((r - R) / 0.02, 2.0));
-          a += ring * pow(1.0 - p, 1.5) * min(1.0, p * 12.0);
+          float R = mix(${(ORB_RADIUS * 1.05).toFixed(3)}, uMax * 0.92, 1.0 - spow(1.0 - p, 1.6));
+          float ring = exp(-sq((r - R) / 0.02));
+          a += ring * spow(1.0 - p, 1.5) * min(1.0, p * 12.0);
         }
         a *= uIntro;
         a += exp(-r * r * 0.18) * 0.05;

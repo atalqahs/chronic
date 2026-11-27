@@ -39,7 +39,7 @@ export function createThread(shared: SharedUniforms) {
       void main(){ float s = mix(uS0, uS1, vUv.x); float d = s - uTodayS;
         vec3 c = mix(uPast, uFut, smoothstep(-6.0, 10.0, d)); c = mix(c, uNow, exp(-abs(d) / 6.0) * 0.7); c = mix(c, uSandbox, uVariant);
         float across = 1.0 - abs(vUv.y * 2.0 - 1.0);
-        gl_FragColor = vec4(c * (0.075 + 0.07 * uVariant) * pow(across, 2.2) * (1.0 - fogAmount(vDist)), 1.0); }`,
+        gl_FragColor = vec4(c * (0.075 + 0.07 * uVariant) * spow(across, 2.2) * (1.0 - fogAmount(vDist)), 1.0); }`,
   });
   const ribbon = new Mesh(undefined, ribbonMaterial);
   ribbon.castShadow = true;

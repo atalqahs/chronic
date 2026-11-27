@@ -28,11 +28,39 @@ export const categorySwatches = [
 ] as const;
 
 export const surfaces = {
-  glass: 'rgba(9, 13, 18, 0.64)',
-  glassStrong: 'rgba(9, 13, 18, 0.86)',
-  hairline: 'rgba(220, 230, 237, 0.09)',
-  hairlineStrong: 'rgba(220, 230, 237, 0.18)',
-  scrim: 'rgba(5, 7, 11, 0.42)',
+  glass: 'rgba(13, 15, 18, 0.70)',
+  glassStrong: 'rgba(13, 15, 18, 0.92)',
+  hairline: 'rgba(214, 220, 225, 0.10)',
+  hairlineStrong: 'rgba(214, 220, 225, 0.20)',
+  scrim: 'rgba(5, 6, 8, 0.45)',
+} as const;
+
+/**
+ * UI identity — "Bruce Wayne Dark Luxury" (owner decision, ADR-019): charcoal & graphite surfaces,
+ * matte antique bronze for actions and selected states, silver text and icons, thin metallic edges,
+ * minimal soft glow. Blue is reserved for TODAY. Components use these semantic roles only.
+ */
+export const ui = {
+  surface: '#0D0F12',
+  surfaceRaised: '#171A1E',
+  text: '#D6DCE1',
+  textMuted: '#8D959C',
+  textFaint: '#5F676E',
+  icon: '#C9D0D6',
+  accent: '#A8865A',
+  accentHigh: '#C4A578',
+  accentLow: '#7C6141',
+  accentInk: '#0D0F12',
+  accentSoft: 'rgba(168, 134, 90, 0.14)',
+  accentEdge: 'rgba(196, 165, 120, 0.55)',
+  accentGlow: 'rgba(196, 165, 120, 0.16)',
+  metalEdge: 'rgba(214, 220, 225, 0.14)',
+  metalHighlight: 'rgba(255, 255, 255, 0.06)',
+  danger: '#C27C70',
+  warning: '#B7875E',
+  sandbox: palette.gold,
+  today: palette.electric,
+  todayHigh: palette.cyan,
 } as const;
 
 export const typography = {

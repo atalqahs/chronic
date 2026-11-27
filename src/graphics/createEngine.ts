@@ -1,5 +1,5 @@
 import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
-import { hexToNumber, palette, sceneColors } from '@/design-system/tokens';
+import { hexToNumber, sceneColors, ui } from '@/design-system/tokens';
 import { durations, eases } from '@/motion/tokens';
 import { gsap } from '@/motion/gsap';
 import { createCameraRig } from './camera/cameraRig';
@@ -17,6 +17,7 @@ import { createPeriodRibbons } from './markers/periodRibbons';
 import { layoutScene, type SceneLayout } from './markers/sceneLayout';
 import { createStops } from './markers/stops';
 import { createFrameMonitor } from './performance/frameMonitor';
+import { createRenderHealth } from './performance/renderHealth';
 import { createComposer } from './postprocessing/composer';
 import { createTodayOrb } from './today/todayOrb';
 import { createThread } from './timeline/threadMesh';
@@ -57,13 +58,37 @@ export function createEngine(): TimelineEngine {
   const stops = createStops(scene);
   const sprites = createSpriteBatch(shared);
   const periods = createPeriodRibbons(shared);
-  const links = createLinks(hexToNumber(palette.electric));
+  const links = createLinks(hexToNumber(ui.accentHigh));
   const colorLights = createColorLights(scene, QUALITY_PRESETS[quality].pointLights);
   scene.add(...thread.objects, today.group, sprites.mesh, periods.mesh, links.lines);
   const monitor = createFrameMonitor();
 
   let renderer: WebGLRenderer | null = null;
   let composer: ReturnType<typeof createComposer> | null = null;
+  let health: ReturnType<typeof createRenderHealth> | null = null;
+  /** full = HDR+MSAA+bloom; safe = 8-bit, no MSAA/bloom; direct = no post chain. Only ever degrades. */
+  let pipeline: 'full' | 'safe' | 'direct' = 'full';
+
+  /** Called when the start-up health check sees a fully black frame: step to a safer pipeline and report why. */
+  function degradePipeline() {
+    if (!renderer || !composer) return;
+    const gl = renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+    const from = pipeline;
+    if (pipeline === 'full') {
+      const exposure = composer.getExposure();
+      composer.dispose();
+      composer = createComposer(renderer, scene, camera, { samples: 0, safe: true });
+      composer.setExposure(exposure);
+      pipeline = 'safe';
+      resize();
+    } else {
+      pipeline = 'direct';
+    }
+    console.warn(`CHRONOS: black frame detected (gpu=${gpu}, pipeline ${from} → ${pipeline}, diagnostics=${JSON.stringify(composer.diagnostics)})`);
+    health?.reset();
+  }
   let labels: ReturnType<typeof createLabelLayer> | null = null;
   const projected = new Vector3();
   const todayPos = new Vector3();
@@ -197,7 +222,9 @@ export function createEngine(): TimelineEngine {
     today.update(t, options.reducedMotion);
     renderLabels();
     renderer.info.reset();
-    composer.render(t);
+    if (pipeline === 'direct') renderer.render(scene, camera);
+    else composer.render(t);
+    if (health?.afterRender() === 'black') degradePipeline();
 
     const sample = monitor.sample(rawDt * 1000);
     if (sample) {
@@ -235,7 +262,8 @@ export function createEngine(): TimelineEngine {
       renderer.setClearColor(hexToNumber(sceneColors.backdropEdge));
       renderer.info.autoReset = false;
       atmosphere.attach(renderer);
-      composer = createComposer(renderer, scene, camera, QUALITY_PRESETS[quality].msaa);
+      composer = createComposer(renderer, scene, camera, { samples: QUALITY_PRESETS[quality].msaa });
+      health = createRenderHealth(renderer);
       labels = createLabelLayer(el);
       applyQuality(quality);
       const ro = new ResizeObserver(resize);

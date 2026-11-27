@@ -1,3 +1,4 @@
+import { SAFE_MATH } from '../shaders/common';
 import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, PointLight, ShaderMaterial, type Scene } from 'three';
 
 export interface Emitter {
@@ -48,9 +49,9 @@ export function createColorLights(scene: Scene, maxLights: number) {
       void main() { vP = position.xz; vC = aColor; vI = aPool.w;
         vec3 p = vec3(aPool.x, 0.012, aPool.z) + vec3(position.x, 0.0, position.z) * aPool.y;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: /* glsl */ `
+    fragmentShader: /* glsl */ `${SAFE_MATH}
       varying vec2 vP; varying vec3 vC; varying float vI;
-      void main() { float d = length(vP); if (d > 1.0) discard; gl_FragColor = vec4(vC * vI * pow(1.0 - d, 2.4), 1.0); }`,
+      void main() { float d = length(vP); if (d > 1.0) discard; gl_FragColor = vec4(vC * vI * spow(1.0 - d, 2.4), 1.0); }`,
   });
   const pools = new Mesh(geometry, material);
   pools.frustumCulled = false;
